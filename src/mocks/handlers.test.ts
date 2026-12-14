@@ -520,6 +520,175 @@ describe('POST /v2/job-management/schedules', () => {
   })
 })
 
+describe('POST /v2/job-management/schedules/copy (tarea 3.2 de `copy-schedules-and-filters`)', () => {
+  const RUTA_COPIA = '/v2/job-management/schedules/copy'
+  // El trabajo 7 es J-1024 y el 14 es J-1031. La semilla se queda solo con las programaciones
+  // del lunes 2026-11-02 de cada escenario; el destino es el martes 2026-11-03.
+  const ORIGINAL_101: ScheduleResponse = {
+    jobSchedulesId: 101,
+    jobsId: 7,
+    date: '2026-11-02',
+    startTime: '07:00',
+    employeesIds: [3, 5],
+    scheduleComment: 'Llevar escalera',
+  }
+  const ORIGINAL_102: ScheduleResponse = {
+    jobSchedulesId: 102,
+    jobsId: 14,
+    date: '2026-11-02',
+    startTime: '06:30',
+    employeesIds: [3],
+    scheduleComment: null,
+  }
+
+  /** Semilla con solo las programaciones indicadas y, opcionalmente, ajustes sobre empleados o ausencias. */
+  function conOriginales(programaciones: ScheduleResponse[], ajustar?: (semilla: Semilla) => void) {
+    usarSemilla((semilla) => {
+      semilla.schedules = programaciones.map((programacion) => ({ ...programacion }))
+      ajustar?.(semilla)
+    })
+  }
+
+  const copiar = (ids: number[], date = '2026-11-03') => pedir('POST', RUTA_COPIA, { jobSchedulesIds: ids, date })
+
+  it('Copiar dos programaciones: 201 con las copias ordenadas por hora, ids nuevos y fecha destino', async () => {
+    conOriginales([ORIGINAL_101, ORIGINAL_102])
+
+    const respuesta = await copiar([101, 102])
+
+    expect(respuesta.status).toBe(201)
+    const copias = respuesta.cuerpo as ScheduleResponse[]
+    expect(copias).toHaveLength(2)
+    expect(copias.map((copia) => [copia.jobsId, copia.startTime])).toEqual([
+      [14, '06:30'],
+      [7, '07:00'],
+    ])
+    expect(copias.map((copia) => ordenados(copia.employeesIds))).toEqual([[3], [3, 5]])
+    expect(copias.map((copia) => copia.scheduleComment)).toEqual([null, 'Llevar escalera'])
+    for (const copia of copias) {
+      expect(copia.date).toBe('2026-11-03')
+      expect([101, 102]).not.toContain(copia.jobSchedulesId)
+    }
+    expect(new Set(copias.map((copia) => copia.jobSchedulesId)).size).toBe(2)
+  })
+
+  it('las copias aparecen después en GET schedules y las originales no cambian', async () => {
+    conOriginales([ORIGINAL_101, ORIGINAL_102])
+
+    const respuesta = await copiar([101, 102])
+
+    const programaciones = await semana()
+    expect(programaciones).toHaveLength(4)
+    for (const copia of respuesta.cuerpo as ScheduleResponse[]) {
+      expect(programaciones).toContainEqual(copia)
+    }
+    expect(await buscarProgramacion(101)).toEqual(ORIGINAL_101)
+    expect(await buscarProgramacion(102)).toEqual(ORIGINAL_102)
+  })
+
+  it('Ausente en el destino: el empleado 5 ausente el 2026-11-06 no se copia', async () => {
+    conOriginales([ORIGINAL_101], (semilla) => {
+      semilla.absences.push({
+        employeeAbsencesId: 50,
+        employeesId: 5,
+        date: '2026-11-06',
+        absenceType: 'Off',
+        absenceComment: null,
+      })
+    })
+
+    const respuesta = await copiar([101], '2026-11-06')
+
+    expect(respuesta.status).toBe(201)
+    expect(respuesta.cuerpo[0].employeesIds).toEqual([3])
+    expect(respuesta.cuerpo[0].date).toBe('2026-11-06')
+  })
+
+  it('la ausencia de otro día no quita empleados de la copia', async () => {
+    conOriginales([ORIGINAL_101], (semilla) => {
+      semilla.absences.push({
+        employeeAbsencesId: 50,
+        employeesId: 5,
+        date: '2026-11-06',
+        absenceType: 'Off',
+        absenceComment: null,
+      })
+    })
+
+    const respuesta = await copiar([101], '2026-11-04')
+
+    expect(ordenados(respuesta.cuerpo[0].employeesIds)).toEqual([3, 5])
+  })
+
+  it('un empleado Terminated de la original no se copia', async () => {
+    conOriginales([{ ...ORIGINAL_101, employeesIds: [3, 9] }])
+
+    const respuesta = await copiar([101])
+
+    expect(respuesta.status).toBe(201)
+    expect(respuesta.cuerpo[0].employeesIds).toEqual([3])
+  })
+
+  it('Trabajo ya programado en el destino: la copia toma la hora por defecto "08:00"', async () => {
+    conOriginales([
+      ORIGINAL_101,
+      { ...ORIGINAL_101, jobSchedulesId: 103, date: '2026-11-03', employeesIds: [] },
+    ])
+
+    const respuesta = await copiar([101])
+
+    expect(respuesta.status).toBe(201)
+    expect(respuesta.cuerpo).toHaveLength(1)
+    expect(respuesta.cuerpo[0].startTime).toBe('08:00')
+  })
+
+  it('dos originales del mismo trabajo hacia una fecha sin ese trabajo: la segunda toma la hora siguiente a la primera copia', async () => {
+    conOriginales([ORIGINAL_101, { ...ORIGINAL_101, jobSchedulesId: 104, startTime: '09:00', employeesIds: [] }])
+
+    const respuesta = await copiar([101, 104])
+
+    expect(respuesta.status).toBe(201)
+    expect((respuesta.cuerpo as ScheduleResponse[]).map((copia) => copia.startTime)).toEqual(['07:00', '08:00'])
+  })
+
+  it('ids repetidos en la lista: se crea una sola copia', async () => {
+    conOriginales([ORIGINAL_101])
+
+    const respuesta = await copiar([101, 101, 101])
+
+    expect(respuesta.status).toBe(201)
+    expect(respuesta.cuerpo).toHaveLength(1)
+    expect(await semana()).toHaveLength(2)
+  })
+
+  it('Una programación inexistente: 422 con {error} y no se crea ninguna copia', async () => {
+    conOriginales([ORIGINAL_101])
+
+    const respuesta = await copiar([101, 99999])
+
+    esperarError(respuesta, 422, 'No existe la programación 99999')
+    expect(await semana()).toEqual([ORIGINAL_101])
+  })
+
+  it.each<[string, unknown]>([
+    ['Lista vacía', { jobSchedulesIds: [], date: '2026-11-03' }],
+    ['falta jobSchedulesIds', { date: '2026-11-03' }],
+    ['jobSchedulesIds no es una lista', { jobSchedulesIds: 101, date: '2026-11-03' }],
+    ['falta la fecha', { jobSchedulesIds: [101] }],
+    ['la fecha no existe', { jobSchedulesIds: [101], date: '2026-02-30' }],
+    ['la fecha no es AAAA-MM-DD', { jobSchedulesIds: [101], date: '03/11/2026' }],
+    ['el cuerpo no es JSON', { crudo: '{"jobSchedulesIds": [' }],
+  ])('422 sin crear nada cuando %s', async (_descripcion, cuerpo) => {
+    conOriginales([ORIGINAL_101])
+
+    const respuesta = await pedir('POST', RUTA_COPIA, cuerpo)
+
+    expect(respuesta.status).toBe(422)
+    expect(typeof respuesta.cuerpo.error).toBe('string')
+    expect(await semana()).toEqual([ORIGINAL_101])
+  })
+})
+
 describe('PATCH /v2/job-management/schedules/{id}', () => {
   beforeEach(() => {
     conProgramacion101()

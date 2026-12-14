@@ -491,6 +491,57 @@ describe('createApiClient', () => {
     })
   })
 
+  describe('copySchedules (tarea 3.1 de `copy-schedules-and-filters`)', () => {
+    it('POST /v2/job-management/schedules/copy con el cuerpo JSON tal cual', async () => {
+      const api = createApiClient(BASE_URL)
+      const peticiones = capturar(() => HttpResponse.json([PROGRAMACION], { status: 201 }))
+
+      const copias = await api.copySchedules({ jobSchedulesIds: [101, 102], date: '2026-11-03' })
+
+      expect(peticiones).toHaveLength(1)
+      expect(peticiones[0].method).toBe('POST')
+      expect(peticiones[0].pathname).toBe('/v2/job-management/schedules/copy')
+      expect(peticiones[0].contentType).toContain('application/json')
+      expect(peticiones[0].body).toEqual({ jobSchedulesIds: [101, 102], date: '2026-11-03' })
+      expect(copias).toEqual([PROGRAMACION])
+    })
+
+    it('normaliza la respuesta: startTime sin segundos y employeesIds/scheduleComment ausentes a [] y null', async () => {
+      const api = createApiClient(BASE_URL)
+      const { employeesIds: _ids, scheduleComment: _comentario, ...incompleta } = PROGRAMACION
+      capturar(() =>
+        HttpResponse.json(
+          [
+            { ...incompleta, jobSchedulesId: 201, startTime: '08:00:00' },
+            { ...PROGRAMACION, jobSchedulesId: 202, startTime: '06:30:00', employeesIds: [3] },
+          ],
+          { status: 201 },
+        ),
+      )
+
+      const copias = await api.copySchedules({ jobSchedulesIds: [101, 102], date: '2026-11-03' })
+
+      expect(copias).toEqual([
+        { ...PROGRAMACION, jobSchedulesId: 201, startTime: '08:00', employeesIds: [], scheduleComment: null },
+        { ...PROGRAMACION, jobSchedulesId: 202, startTime: '06:30', employeesIds: [3], scheduleComment: null },
+      ])
+    })
+
+    it('422 con {"error": "..."} da ApiError validation con ese mensaje', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.json({ error: 'No existe la programación 99999' }, { status: 422 }))
+
+      const error = await capturarError(api.copySchedules({ jobSchedulesIds: [101, 99999], date: '2026-11-03' }))
+
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({
+        kind: 'validation',
+        status: 422,
+        message: 'No existe la programación 99999',
+      })
+    })
+  })
+
   describe('ausencias (grupo 1 de `employee-absences`)', () => {
     const AUSENCIA: Absence = {
       employeeAbsencesId: 41,

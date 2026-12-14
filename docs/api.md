@@ -2,12 +2,13 @@
 
 Este documento describe la API que el frontend del tablero semanal (la aplicación de la raíz de este repositorio) espera del backend. Sirve para quien implemente el backend: el frontend ya está construido contra este contrato y, en desarrollo, contra unos datos de prueba que lo reproducen.
 
-La API intercambia JSON y tiene diez endpoints: dos de consulta (empleados y catálogo de trabajos), cinco para gestionar las programaciones de trabajos y sus empleados asignados, y tres para las ausencias de los empleados. Se apoya en MySQL con tres tablas nuevas, sin modificar las existentes `jobs` y `employees` (ver [`schema.sql`](./schema.sql)).
+La API intercambia JSON y tiene once endpoints: dos de consulta (empleados y catálogo de trabajos), seis para gestionar las programaciones de trabajos y sus empleados asignados, y tres para las ausencias de los empleados. Se apoya en MySQL con tres tablas nuevas, sin modificar las existentes `jobs` y `employees` (ver [`schema.sql`](./schema.sql)).
 
 Las fuentes de verdad son los specs `schedule-api` de los cambios de OpenSpec:
 
 - `openspec/changes/schedule-assign/specs/schedule-api/spec.md`: empleados, trabajos y programaciones.
 - `openspec/changes/employee-absences/specs/schedule-api/spec.md`: ausencias y su efecto en las programaciones.
+- `openspec/changes/copy-schedules-and-filters/specs/schedule-api/spec.md`: copia de programaciones.
 
 Si este documento y un spec no coinciden, manda el spec. Los casos que los specs no detallan están resueltos en "Casos límite", al final.
 
@@ -180,6 +181,7 @@ Los nombres de los empleados y trabajos de los ejemplos son ilustrativos; los id
 | `PATCH` | `v2/job-management/schedules/{id}` | Cambiar la fecha, la hora o el comentario |
 | `DELETE` | `v2/job-management/schedules/{id}` | Eliminar una programación |
 | `PUT` | `v2/job-management/schedules/{id}/employees` | Reemplazar los empleados asignados |
+| `POST` | `v2/job-management/schedules/copy` | Copiar una o varias programaciones a otra fecha |
 | `GET` | `v2/job-management/absences` | Listar ausencias de un rango de fechas |
 | `POST` | `v2/job-management/absences` | Crear una ausencia y retirar al empleado de sus programaciones de ese día |
 | `DELETE` | `v2/job-management/absences/{id}` | Eliminar una ausencia |
@@ -540,6 +542,87 @@ Content-Type: application/json
 | `404` | La programación no existe o el id no es numérico. |
 | `422` | Algún id no existe, se agrega un empleado inactivo que no estaba asignado o se incluye un empleado ausente ese día. |
 
+### `POST v2/job-management/schedules/copy`
+
+Copia una o varias programaciones a otra fecha, **en una sola transacción**: se crean todas las copias o ninguna. El frontend lo usa para copiar una programación (desde el detalle o con Alt+arrastre) y para copiar un día entero, enviando todos sus ids.
+
+**Cuerpo**
+
+| Campo | Obligatorio | Descripción |
+|---|---|---|
+| `jobSchedulesIds` | Sí | Lista no vacía de ids de programaciones existentes. Pueden ser de fechas distintas. Los ids repetidos se ignoran: se crea una sola copia por id. |
+| `date` | Sí | Fecha de destino, `YYYY-MM-DD`. Puede estar fuera de la semana que muestra el tablero. |
+
+**Cómo se crea cada copia**
+
+Las originales se recorren por `startTime` ascendente y, a igual hora, por `jobSchedulesId`. Por cada una se inserta una programación nueva en `date` con:
+
+- **`jobsId` y `scheduleComment`:** los de la original.
+- **`employeesIds`:** los de la original, **sin** los empleados con `status` `Terminated` ni los que tienen una ausencia en `date`. Esos empleados se omiten sin error.
+- **`startTime`:** el de la original, salvo que el trabajo ya esté programado en `date`. En ese caso es la hora en punto siguiente a la más alta de ese trabajo en `date`, con un máximo de `23:00`. Cuentan también las copias anteriores de la misma petición.
+
+Con la regla de la hora, si ese día ya tiene el trabajo 7 a las `07:00` y a las `09:30`, la copia de una programación del trabajo 7 queda a las `10:00`. Si en la misma petición van dos programaciones del trabajo 7 a una fecha sin ese trabajo, la primera conserva su hora y la segunda queda en la hora en punto siguiente a la primera.
+
+**Respuesta**
+
+Una lista de `Schedule` con las copias, en el mismo orden en que se crearon. Las originales no cambian.
+
+**Validaciones** (todas responden `422`, y en ese caso **no se crea ninguna copia**)
+
+- Falta `jobSchedulesIds`, no es una lista o está vacía.
+- Alguna programación de `jobSchedulesIds` no existe. Responde `422`, no `404`, porque los ids van en el cuerpo y no en la ruta.
+- Falta `date` o no es una fecha válida.
+
+**Ejemplo de petición**
+
+Con la programación 101 (trabajo 7, 2026-11-02 a las 07:00, empleados 3 y 5, comentario "Llevar escalera"), la 102 (trabajo 12, 2026-11-02 a las 06:30, empleado 3) y un 2026-11-03 sin esos trabajos ni ausencias de esos empleados:
+
+```http
+POST v2/job-management/schedules/copy
+Content-Type: application/json
+
+{ "jobSchedulesIds": [101, 102], "date": "2026-11-03" }
+```
+
+**Ejemplo de respuesta**
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+
+[
+  { "jobSchedulesId": 201, "jobsId": 12, "date": "2026-11-03", "startTime": "06:30", "employeesIds": [3], "scheduleComment": null },
+  { "jobSchedulesId": 202, "jobsId": 7, "date": "2026-11-03", "startTime": "07:00", "employeesIds": [3, 5], "scheduleComment": "Llevar escalera" }
+]
+```
+
+Si el empleado 5 estuviera ausente el 2026-11-03, la copia de la 101 tendría `"employeesIds": [3]` y la respuesta seguiría siendo `201`.
+
+Ejemplo de rechazo, sin la programación 99999:
+
+```http
+POST v2/job-management/schedules/copy
+Content-Type: application/json
+
+{ "jobSchedulesIds": [101, 99999], "date": "2026-11-03" }
+```
+
+```http
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json
+
+{ "error": "No existe la programación 99999" }
+```
+
+La 101 tampoco se copia.
+
+**Códigos de estado**
+
+| Código | Cuándo |
+|---|---|
+| `201` | Copiadas. El cuerpo es la lista de copias. |
+| `422` | Alguna de las validaciones anteriores falla. No se crea ninguna copia. |
+
 ### `GET v2/job-management/absences`
 
 Lista las ausencias con fecha entre `from` y `to`, **ambos incluidos**, ordenadas por `date` y después por `employeeAbsencesId`.
@@ -755,3 +838,6 @@ Reglas decididas para casos que los specs no detallan. Ya están reflejadas en c
 9. **Ausencia de un empleado sin trabajos ese día:** válida; `updatedSchedules` va vacío.
 10. **Eliminar una ausencia:** no reasigna nada. El frontend, al deshacer una ausencia, elimina la ausencia y **después** envía un `PUT` por cada programación de la que salió el empleado; en ese orden, el `PUT` ya no choca con la ausencia.
 11. **Mover una programación a un día en que un asignado está ausente:** `422` y la programación no se mueve. No se retira al ausente automáticamente.
+12. **Copiar con un empleado inactivo o ausente en el destino:** al contrario que al mover, no es un error. La copia se crea sin ese empleado y responde `201`.
+13. **Ids repetidos en `jobSchedulesIds` de `POST v2/job-management/schedules/copy`:** se ignoran. Se crea una sola copia por id.
+14. **Copiar una programación a su misma fecha:** la original cuenta como trabajo ya programado, así que la copia toma la hora en punto siguiente a la más alta de ese trabajo ese día.

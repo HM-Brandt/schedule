@@ -15,9 +15,9 @@
 
 ## 3. Contrato y datos de prueba de la copia
 
-- [ ] 3.1 Definir `CopySchedulesBody` y añadir `copySchedules` al cliente HTTP, y verificar con tests la ruta, el método, la normalización de la respuesta y el error tipado ante 422
-- [ ] 3.2 Implementar el manejador MSW de `POST v2/job-management/schedules/copy` y verificar con tests en `msw/node` los escenarios de "Copiar programaciones", "Empleados y hora de las copias" y "Copiar es atómico"
-- [ ] 3.3 Actualizar `docs/api.md` con el endpoint de copia (lo redacta Carlos)
+- [x] 3.1 Definir `CopySchedulesBody` y añadir `copySchedules` al cliente HTTP, y verificar con tests la ruta, el método, la normalización de la respuesta y el error tipado ante 422
+- [x] 3.2 Implementar el manejador MSW de `POST v2/job-management/schedules/copy` y verificar con tests en `msw/node` los escenarios de "Copiar programaciones", "Empleados y hora de las copias" y "Copiar es atómico"
+- [x] 3.3 Actualizar `docs/api.md` con el endpoint de copia (lo redacta Carlos)
 
 ## 4. Copiar en la interfaz
 

@@ -1,6 +1,14 @@
 import { http, HttpResponse } from 'msw'
-import type { AbsenceType, CreateAbsenceBody, CreateScheduleBody, UpdateScheduleBody } from '../api/types'
+import type {
+  AbsenceType,
+  CopySchedulesBody,
+  CreateAbsenceBody,
+  CreateScheduleBody,
+  ScheduleResponse,
+  UpdateScheduleBody,
+} from '../api/types'
 import { parseIsoDate } from '../lib/dates'
+import { defaultStartTime } from '../lib/startTime'
 import type { createSeed } from './seed'
 
 const error = (status: number, message: string) => HttpResponse.json({ error: message }, { status })
@@ -146,6 +154,43 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
       }
       schedules.push(schedule)
       return HttpResponse.json(schedule, { status: 201 })
+    }),
+
+    http.post('*/v2/job-management/schedules/copy', async ({ request }) => {
+      const body = (await request.json().catch(() => null)) as Partial<CopySchedulesBody> | null
+      if (!body || !Array.isArray(body.jobSchedulesIds) || body.jobSchedulesIds.length === 0) {
+        return error(422, 'El cuerpo de la petición no es válido')
+      }
+      if (!isDate(body.date)) return error(422, 'La fecha no es válida')
+      const date = body.date
+      const originals = []
+      for (const id of new Set(body.jobSchedulesIds)) {
+        const schedule = findSchedule(String(id))
+        if (!schedule) return error(422, `No existe la programación ${id}`)
+        originals.push(schedule)
+      }
+      originals.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.jobSchedulesId - b.jobSchedulesId)
+      const copies: ScheduleResponse[] = []
+      for (const original of originals) {
+        const job = jobs.find((candidate) => candidate.jobsId === original.jobsId)!
+        const scheduled = [...schedules, ...copies]
+          .filter((schedule) => schedule.jobsId === original.jobsId && schedule.date === date)
+          .map((schedule) => ({ ...schedule, job }))
+        copies.push({
+          jobSchedulesId: nextId++,
+          jobsId: original.jobsId,
+          date,
+          startTime: scheduled.length ? defaultStartTime(scheduled, original.jobsId, date) : original.startTime,
+          employeesIds: original.employeesIds.filter(
+            (id) =>
+              employees.find((employee) => employee.employeesId === id)?.status !== 'Terminated' &&
+              !absences.some((absence) => absence.employeesId === id && absence.date === date),
+          ),
+          scheduleComment: original.scheduleComment,
+        })
+      }
+      schedules.push(...copies)
+      return HttpResponse.json(copies, { status: 201 })
     }),
 
     http.patch('*/v2/job-management/schedules/:id', async ({ request, params }) => {

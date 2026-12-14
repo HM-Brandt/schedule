@@ -8,6 +8,7 @@ import type { AuthUser } from '../types'
 import type {
   Absence,
   AbsencesQuery,
+  CopySchedulesBody,
   CreateAbsenceBody,
   CreateAbsenceResponse,
   CreateScheduleBody,
@@ -181,6 +182,11 @@ export function createApiClient(baseURL: string) {
     async createSchedule(body: CreateScheduleBody): Promise<ScheduleResponse> {
       const response = await http.post<ScheduleResponse>('v2/job-management/schedules', body)
       return normalizeSchedule(response.data)
+    },
+
+    async copySchedules(body: CopySchedulesBody): Promise<ScheduleResponse[]> {
+      const response = await http.post<ScheduleResponse[]>('v2/job-management/schedules/copy', body)
+      return response.data.map(normalizeSchedule)
     },
 
     /** `PATCH /api/schedules/{id}`. Cambia la fecha, la hora o ambas, y devuelve la programación. */
