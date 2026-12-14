@@ -76,7 +76,8 @@ const encabezadosDeDia = () =>
   screen
     .queryAllByText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
     .filter((nombre) => !nombre.closest('button'))
-    .map((nombre) => (nombre.parentElement as HTMLElement).textContent?.replace(/^([A-Za-z]{3})(\d+)$/, '$1 $2'))
+    // El encabezado también lleva el checkbox "Published": se lee solo el nombre y el número del día.
+    .map((nombre) => `${nombre.textContent} ${nombre.nextElementSibling?.textContent}`)
 
 /**
  * Botones de los días de la tira: `<button>` con `aria-pressed`. Los chips de empleados también

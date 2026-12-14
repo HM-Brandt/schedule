@@ -101,6 +101,14 @@ export interface SchedulesQuery {
 
 export type AbsencesQuery = SchedulesQuery
 
+export interface PublishedDay {
+  date: IsoDate
+  publishedAt: string
+  publishedBy: string
+}
+
+export type PublishedDaysQuery = SchedulesQuery
+
 export interface EmployeeHours {
   employeesId: number
   name: string

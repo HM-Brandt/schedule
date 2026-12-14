@@ -16,7 +16,10 @@ import type {
   EmployeeHours,
   EmployeesQuery,
   HoursSummaryQuery,
+  IsoDate,
   Job,
+  PublishedDay,
+  PublishedDaysQuery,
   ReplaceEmployeesBody,
   ScheduleResponse,
   SchedulesQuery,
@@ -223,6 +226,22 @@ export function createApiClient(baseURL: string) {
 
     async deleteAbsence(id: number): Promise<void> {
       await http.delete(`v2/job-management/absences/${id}`)
+    },
+
+    async getPublishedDays(params: PublishedDaysQuery): Promise<PublishedDay[]> {
+      const response = await http.get<PublishedDay[]>('v2/job-management/published-days', {
+        params: { from: params.from, to: params.to },
+      })
+      return response.data
+    },
+
+    async publishDay(date: IsoDate): Promise<PublishedDay> {
+      const response = await http.put<PublishedDay>(`v2/job-management/published-days/${date}`)
+      return response.data
+    },
+
+    async unpublishDay(date: IsoDate): Promise<void> {
+      await http.delete(`v2/job-management/published-days/${date}`)
     },
 
     async getMe(): Promise<AuthUser> {

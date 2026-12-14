@@ -1524,6 +1524,272 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
   })
 })
 
+describe('días publicados (tarea 5.3 de `copy-schedules-and-filters`)', () => {
+  const RUTA = '/v2/job-management/published-days'
+  const SEMANA = `${RUTA}?from=2026-11-01&to=2026-11-07`
+  const FORMATO_MOMENTO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+  // La semilla publica el lunes 2026-11-02 a las 16:05 UTC por "Demo User".
+  const LUNES_SEMILLA = { date: '2026-11-02', publishedAt: '2026-11-02T16:05:00Z', publishedBy: 'Demo User' }
+
+  type DiaPublicado = typeof LUNES_SEMILLA
+
+  const publicados = async (ruta = SEMANA) => {
+    const respuesta = await pedir('GET', ruta)
+    expect(respuesta.status).toBe(200)
+    return respuesta.cuerpo as DiaPublicado[]
+  }
+
+  describe('GET', () => {
+    it('la semilla publica un día de la semana actual: el lunes 2, con la forma del contrato', async () => {
+      expect(await publicados()).toEqual([LUNES_SEMILLA])
+    })
+
+    it('escenario "Semana con dos días publicados": devuelve los dos ordenados por fecha', async () => {
+      await pedir('PUT', `${RUTA}/2026-11-03`)
+
+      const dias = await publicados()
+
+      expect(dias.map((dia) => dia.date)).toEqual(['2026-11-02', '2026-11-03'])
+    })
+
+    it('ordena por fecha aunque se publiquen en otro orden', async () => {
+      await pedir('PUT', `${RUTA}/2026-11-06`)
+      await pedir('PUT', `${RUTA}/2026-11-01`)
+
+      expect((await publicados()).map((dia) => dia.date)).toEqual(['2026-11-01', '2026-11-02', '2026-11-06'])
+    })
+
+    it('incluye el primer y el último día del rango y excluye los de fuera', async () => {
+      await pedir('PUT', `${RUTA}/2026-11-01`)
+      await pedir('PUT', `${RUTA}/2026-11-07`)
+      await pedir('PUT', `${RUTA}/2026-10-31`)
+      await pedir('PUT', `${RUTA}/2026-11-08`)
+
+      expect((await publicados()).map((dia) => dia.date)).toEqual(['2026-11-01', '2026-11-02', '2026-11-07'])
+    })
+
+    it('un rango sin días publicados devuelve una lista vacía', async () => {
+      const respuesta = await pedir('GET', `${RUTA}?from=2026-11-03&to=2026-11-07`)
+
+      expect(respuesta.status).toBe(200)
+      expect(respuesta.cuerpo).toEqual([])
+    })
+
+    it('la semilla se desplaza con la semana de today', async () => {
+      server.resetHandlers(...createHandlers(createSeed(new Date(2026, 10, 14))))
+
+      expect(await publicados(`${RUTA}?from=2026-11-08&to=2026-11-14`)).toEqual([
+        { date: '2026-11-09', publishedAt: '2026-11-09T16:05:00Z', publishedBy: 'Demo User' },
+      ])
+    })
+
+    it('escenario "Fecha inválida": 422 con {error} cuando from no es una fecha', async () => {
+      const respuesta = await pedir('GET', `${RUTA}?from=2026-13-01&to=2026-11-07`)
+
+      expect(respuesta.status).toBe(422)
+      expect(typeof respuesta.cuerpo.error).toBe('string')
+      expect(respuesta.cuerpo.error).not.toBe('')
+      expect(Object.keys(respuesta.cuerpo)).toEqual(['error'])
+    })
+
+    it.each([
+      ['falta from', '?to=2026-11-07'],
+      ['falta to', '?from=2026-11-01'],
+      ['faltan los dos', ''],
+      ['to con un día que no existe', '?from=2026-02-01&to=2026-02-30'],
+    ])('422 cuando %s', async (_descripcion, query) => {
+      esperarError(await pedir('GET', `${RUTA}${query}`), 422, 'Los parámetros from y to deben ser fechas AAAA-MM-DD')
+    })
+
+    it('rango invertido: 422', async () => {
+      esperarError(
+        await pedir('GET', `${RUTA}?from=2026-11-07&to=2026-11-01`),
+        422,
+        'La fecha from no puede ser posterior a to',
+      )
+    })
+  })
+
+  describe('PUT', () => {
+    it('escenario "Publicar un día": 200 con publishedBy "Demo User" y el día aparece en el GET', async () => {
+      const respuesta = await pedir('PUT', `${RUTA}/2026-11-04`)
+
+      expect(respuesta.status).toBe(200)
+      expect(respuesta.cuerpo).toEqual({
+        date: '2026-11-04',
+        publishedAt: expect.stringMatching(FORMATO_MOMENTO),
+        publishedBy: 'Demo User',
+      })
+      expect(await publicados()).toContainEqual(respuesta.cuerpo)
+    })
+
+    it('publishedAt es el momento actual en UTC con el formato YYYY-MM-DDTHH:mm:ssZ, sin milisegundos', async () => {
+      const antes = Date.now()
+
+      const { cuerpo } = await pedir('PUT', `${RUTA}/2026-11-04`)
+
+      expect(cuerpo.publishedAt).toMatch(FORMATO_MOMENTO)
+      const momento = Date.parse(cuerpo.publishedAt)
+      expect(momento).toBeGreaterThanOrEqual(Math.floor(antes / 1000) * 1000)
+      expect(momento).toBeLessThanOrEqual(Date.now())
+    })
+
+    it('el publishedAt de la semilla también tiene el formato YYYY-MM-DDTHH:mm:ssZ', async () => {
+      const [lunes] = await publicados()
+
+      expect(lunes.publishedAt).toMatch(FORMATO_MOMENTO)
+    })
+
+    it('publishedBy sale del usuario de la sesión, no del cuerpo de la petición', async () => {
+      const respuesta = await pedir('PUT', `${RUTA}/2026-11-04`, { publishedBy: 'Otra Persona' })
+
+      expect(respuesta.status).toBe(200)
+      expect(respuesta.cuerpo.publishedBy).toBe('Demo User')
+    })
+
+    it('escenario "Publicar dos veces": responde 200 con el publishedAt original y no lo cambia', async () => {
+      const respuesta = await pedir('PUT', `${RUTA}/2026-11-02`)
+
+      expect(respuesta.status).toBe(200)
+      expect(respuesta.cuerpo).toEqual(LUNES_SEMILLA)
+      expect(await publicados()).toEqual([LUNES_SEMILLA])
+    })
+
+    it('publicar dos veces un día publicado por la petición conserva el primer publishedAt y no lo duplica', async () => {
+      const primera = await pedir('PUT', `${RUTA}/2026-11-04`)
+      const segunda = await pedir('PUT', `${RUTA}/2026-11-04`)
+
+      expect(segunda.status).toBe(200)
+      expect(segunda.cuerpo).toEqual(primera.cuerpo)
+      expect((await publicados()).filter((dia) => dia.date === '2026-11-04')).toEqual([primera.cuerpo])
+    })
+
+    it('un día sin programaciones también se puede publicar', async () => {
+      // El miércoles 4 no tiene programaciones en la semilla.
+      const respuesta = await pedir('PUT', `${RUTA}/2026-11-04`)
+
+      expect(respuesta.status).toBe(200)
+    })
+
+    it.each([
+      ['un mes 13', '2026-13-01'],
+      ['un día que no existe', '2026-02-30'],
+      ['un texto', 'hoy'],
+      ['una fecha sin ceros', '2026-1-2'],
+    ])('422 con {error} cuando la fecha es %s y no publica nada', async (_descripcion, fecha) => {
+      const respuesta = await pedir('PUT', `${RUTA}/${fecha}`)
+
+      expect(respuesta.status).toBe(422)
+      expect(typeof respuesta.cuerpo.error).toBe('string')
+      expect(Object.keys(respuesta.cuerpo)).toEqual(['error'])
+      expect(await publicados(`${RUTA}?from=2000-01-01&to=2099-12-31`)).toEqual([LUNES_SEMILLA])
+    })
+  })
+
+  describe('DELETE', () => {
+    it('escenario "Despublicar un día": 204 sin cuerpo y el día deja de salir en el GET', async () => {
+      const respuesta = await pedir('DELETE', `${RUTA}/2026-11-02`)
+
+      expect(respuesta.status).toBe(204)
+      expect(respuesta.texto).toBe('')
+      expect(await publicados()).toEqual([])
+    })
+
+    it('las programaciones del día no cambian', async () => {
+      const antes = await semana()
+
+      await pedir('DELETE', `${RUTA}/2026-11-02`)
+
+      expect(await semana()).toEqual(antes)
+      expect(antes.filter((programacion) => programacion.date === '2026-11-02')).toHaveLength(2)
+    })
+
+    it('solo despublica el día indicado', async () => {
+      await pedir('PUT', `${RUTA}/2026-11-03`)
+
+      await pedir('DELETE', `${RUTA}/2026-11-02`)
+
+      expect((await publicados()).map((dia) => dia.date)).toEqual(['2026-11-03'])
+    })
+
+    it('un día que no estaba publicado también responde 204', async () => {
+      const respuesta = await pedir('DELETE', `${RUTA}/2026-11-05`)
+
+      expect(respuesta.status).toBe(204)
+      expect(await publicados()).toEqual([LUNES_SEMILLA])
+    })
+
+    it('despublicar dos veces seguidas responde 204 las dos', async () => {
+      expect((await pedir('DELETE', `${RUTA}/2026-11-02`)).status).toBe(204)
+      expect((await pedir('DELETE', `${RUTA}/2026-11-02`)).status).toBe(204)
+    })
+
+    it('al volver a publicar un día despublicado, tiene un publishedAt nuevo', async () => {
+      await pedir('DELETE', `${RUTA}/2026-11-02`)
+
+      const respuesta = await pedir('PUT', `${RUTA}/2026-11-02`)
+
+      expect(respuesta.status).toBe(200)
+      expect(respuesta.cuerpo.publishedAt).not.toBe(LUNES_SEMILLA.publishedAt)
+      expect(respuesta.cuerpo.publishedAt).toMatch(FORMATO_MOMENTO)
+    })
+
+    it.each([
+      ['un mes 13', '2026-13-01'],
+      ['un día que no existe', '2026-02-30'],
+      ['un texto', 'hoy'],
+    ])('422 con {error} cuando la fecha es %s y no despublica nada', async (_descripcion, fecha) => {
+      const respuesta = await pedir('DELETE', `${RUTA}/${fecha}`)
+
+      expect(respuesta.status).toBe(422)
+      expect(typeof respuesta.cuerpo.error).toBe('string')
+      expect(Object.keys(respuesta.cuerpo)).toEqual(['error'])
+      expect(await publicados()).toEqual([LUNES_SEMILLA])
+    })
+  })
+
+  it('cada createHandlers parte de la semilla sin los días publicados por otro', async () => {
+    const semilla = createSeed(HOY)
+    server.resetHandlers(...createHandlers(semilla))
+    await pedir('PUT', `${RUTA}/2026-11-04`)
+    await pedir('DELETE', `${RUTA}/2026-11-02`)
+
+    expect(semilla.publishedDays).toEqual([LUNES_SEMILLA])
+
+    server.resetHandlers(...createHandlers(semilla))
+    expect(await publicados()).toEqual([LUNES_SEMILLA])
+  })
+
+  it('el cliente publica y despublica por los manejadores', async () => {
+    const api = createApiClient('')
+
+    const publicado = await api.publishDay('2026-11-05')
+    expect(publicado).toMatchObject({ date: '2026-11-05', publishedBy: 'Demo User' })
+    expect((await api.getPublishedDays({ from: '2026-11-01', to: '2026-11-07' })).map((dia) => dia.date)).toEqual([
+      '2026-11-02',
+      '2026-11-05',
+    ])
+
+    await api.unpublishDay('2026-11-05')
+    expect((await api.getPublishedDays({ from: '2026-11-01', to: '2026-11-07' })).map((dia) => dia.date)).toEqual([
+      '2026-11-02',
+    ])
+  })
+
+  it.each([
+    ['el mismo origen de la página', ''],
+    ['otro origen con prefijo /api', 'https://api-gateway.example.com/api'],
+  ])('desde %s los tres endpoints responden', async (_descripcion, base) => {
+    const lista = await pedir('GET', `${base}${SEMANA}`)
+    const publicado = await pedir('PUT', `${base}${RUTA}/2026-11-04`)
+    const despublicado = await pedir('DELETE', `${base}${RUTA}/2026-11-04`)
+
+    expect(lista.status).toBe(200)
+    expect(publicado.status).toBe(200)
+    expect(despublicado.status).toBe(204)
+  })
+})
+
 describe('comodín de origen: interceptan la misma ruta v1/... desde cualquier URL base (tarea 11.7)', () => {
   // `fetch` de Node no aplica CORS, así que se puede pedir a otro origen sin cabeceras extra.
   it.each([

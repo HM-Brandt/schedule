@@ -28,12 +28,12 @@
 
 ## 5. Publicar días
 
-- [ ] 5.1 Añadir a `docs/schema.sql` la tabla `published_days` y verificar con `docs/test/verify-schema.ps1` que el DDL se ejecuta y rechaza dos filas de la misma fecha
-- [ ] 5.2 Definir `PublishedDay` y añadir al cliente HTTP `getPublishedDays`, `publishDay` y `unpublishDay`, y verificar con tests las rutas, los métodos y los errores tipados
-- [ ] 5.3 Implementar los manejadores MSW de `published-days`, publicar un día en la semilla, y verificar con tests en `msw/node` los escenarios de días publicados de `schedule-api`
-- [ ] 5.4 Implementar `usePublishedDays`, `usePublishDay` y `useUnpublishDay`, optimistas, y verificar con tests que ante un error la caché vuelve al estado anterior y se emite el mensaje
-- [ ] 5.5 Mostrar el checkbox "Published", con su ayuda y el aspecto de borrador, en `DayHeading` en las tres disposiciones, y verificar con tests los escenarios de `schedule-publishing`
-- [ ] 5.6 Actualizar `docs/api.md` con los endpoints de días publicados (lo redacta Carlos)
+- [x] 5.1 Añadir a `docs/schema.sql` la tabla `published_days` y verificar con `docs/test/verify-schema.ps1` que el DDL se ejecuta y rechaza dos filas de la misma fecha
+- [x] 5.2 Definir `PublishedDay` y añadir al cliente HTTP `getPublishedDays`, `publishDay` y `unpublishDay`, y verificar con tests las rutas, los métodos y los errores tipados
+- [x] 5.3 Implementar los manejadores MSW de `published-days`, publicar un día en la semilla, y verificar con tests en `msw/node` los escenarios de días publicados de `schedule-api`
+- [x] 5.4 Implementar `usePublishedDays`, `usePublishDay` y `useUnpublishDay`, optimistas, y verificar con tests que ante un error la caché vuelve al estado anterior y se emite el mensaje
+- [x] 5.5 Mostrar el checkbox "Published", con su ayuda y el aspecto de borrador, en `DayHeading` en las tres disposiciones, y verificar con tests los escenarios de `schedule-publishing`
+- [x] 5.6 Actualizar `docs/api.md` con los endpoints de días publicados (lo redacta Carlos)
 
 ## 6. Integración
 

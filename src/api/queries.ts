@@ -12,6 +12,7 @@ export const queryKeys = {
   schedules: (from: IsoDate, to: IsoDate) => ['schedules', from, to] as const,
   hoursSummary: (from: IsoDate, to: IsoDate) => ['hoursSummary', from, to] as const,
   absences: (from: IsoDate, to: IsoDate) => ['absences', from, to] as const,
+  publishedDays: (from: IsoDate, to: IsoDate) => ['publishedDays', from, to] as const,
 }
 
 export function useMe() {
@@ -58,4 +59,8 @@ export function useHoursSummary(from: IsoDate, to: IsoDate) {
 
 export function useWeekAbsences(from: IsoDate, to: IsoDate) {
   return useQuery({ queryKey: queryKeys.absences(from, to), queryFn: () => api.getAbsences({ from, to }) })
+}
+
+export function usePublishedDays(from: IsoDate, to: IsoDate) {
+  return useQuery({ queryKey: queryKeys.publishedDays(from, to), queryFn: () => api.getPublishedDays({ from, to }) })
 }

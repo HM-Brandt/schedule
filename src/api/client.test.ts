@@ -17,7 +17,7 @@ import { readConfig } from '../config'
 import { useAuthStore } from '../stores/authStore'
 import type { AuthUser } from '../types'
 import { ApiError, createApiClient } from './client'
-import type { Absence, CreateAbsenceBody, Employee, Job, ScheduleResponse } from './types'
+import type { Absence, CreateAbsenceBody, Employee, Job, PublishedDay, ScheduleResponse } from './types'
 import { empleado, trabajo } from '../test/fabricas'
 import { simularNavegacion } from '../test/navegacion'
 
@@ -689,6 +689,127 @@ describe('createApiClient', () => {
 
       expect(error).toBeInstanceOf(ApiError)
       expect(error).toMatchObject({ kind: 'not_found', status: 404, message: 'No existe la ausencia' })
+    })
+  })
+
+  describe('días publicados (tarea 5.2 de `copy-schedules-and-filters`)', () => {
+    const PUBLICADO: PublishedDay = { date: '2026-11-02', publishedAt: '2026-11-02T16:05:00Z', publishedBy: 'Demo User' }
+
+    it('getPublishedDays: GET /v2/job-management/published-days con from y to, y devuelve los días tal cual', async () => {
+      const api = createApiClient(BASE_URL)
+      const otro: PublishedDay = { ...PUBLICADO, date: '2026-11-03', publishedAt: '2026-11-03T09:00:00Z' }
+      const peticiones = capturar(() => HttpResponse.json([PUBLICADO, otro]))
+
+      const dias = await api.getPublishedDays({ from: '2026-11-01', to: '2026-11-07' })
+
+      expect(peticiones).toHaveLength(1)
+      expect(peticiones[0].method).toBe('GET')
+      expect(peticiones[0].pathname).toBe('/v2/job-management/published-days')
+      expect(Object.fromEntries(peticiones[0].searchParams)).toEqual({ from: '2026-11-01', to: '2026-11-07' })
+      expect(peticiones[0].body).toBeUndefined()
+      expect(dias).toEqual([PUBLICADO, otro])
+    })
+
+    it('getPublishedDays con una lista vacía devuelve []', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.json([]))
+
+      expect(await api.getPublishedDays({ from: '2026-11-01', to: '2026-11-07' })).toEqual([])
+    })
+
+    it('publishDay: PUT /v2/job-management/published-days/2026-11-02 con la fecha en la ruta, sin cuerpo, y devuelve el día', async () => {
+      const api = createApiClient(BASE_URL)
+      const peticiones = capturar(() => HttpResponse.json(PUBLICADO))
+
+      const dia = await api.publishDay('2026-11-02')
+
+      expect(peticiones).toHaveLength(1)
+      expect(peticiones[0].method).toBe('PUT')
+      expect(peticiones[0].pathname).toBe('/v2/job-management/published-days/2026-11-02')
+      expect([...peticiones[0].searchParams]).toEqual([])
+      expect(peticiones[0].body).toBeUndefined()
+      expect(dia).toEqual(PUBLICADO)
+    })
+
+    it('unpublishDay: DELETE /v2/job-management/published-days/2026-11-02 y resuelve undefined con un 204', async () => {
+      const api = createApiClient(BASE_URL)
+      const peticiones = capturar(() => new HttpResponse(null, { status: 204 }))
+
+      const resultado = await api.unpublishDay('2026-11-02')
+
+      expect(peticiones).toHaveLength(1)
+      expect(peticiones[0].method).toBe('DELETE')
+      expect(peticiones[0].pathname).toBe('/v2/job-management/published-days/2026-11-02')
+      expect(peticiones[0].body).toBeUndefined()
+      expect(resultado).toBeUndefined()
+    })
+
+    it('con una URL base con prefijo /api las tres peticiones van a https://host/api/v2/job-management/published-days...', async () => {
+      const api = createApiClient('https://host/api')
+      const peticiones = capturarUrls()
+
+      await api.getPublishedDays({ from: '2026-11-01', to: '2026-11-07' })
+      await api.publishDay('2026-11-02')
+      await api.unpublishDay('2026-11-02')
+
+      expect(peticiones).toEqual([
+        { method: 'GET', url: 'https://host/api/v2/job-management/published-days' },
+        { method: 'PUT', url: 'https://host/api/v2/job-management/published-days/2026-11-02' },
+        { method: 'DELETE', url: 'https://host/api/v2/job-management/published-days/2026-11-02' },
+      ])
+    })
+
+    it.each([
+      ['getPublishedDays', (api: ReturnType<typeof createApiClient>) => api.getPublishedDays({ from: '2026-13-01', to: '2026-11-07' })],
+      ['publishDay', (api: ReturnType<typeof createApiClient>) => api.publishDay('2026-13-01')],
+      ['unpublishDay', (api: ReturnType<typeof createApiClient>) => api.unpublishDay('2026-13-01')],
+    ])('422 con {"error": "..."} en %s da ApiError validation con ese mensaje', async (_nombre, llamar) => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.json({ error: 'La fecha no es válida' }, { status: 422 }))
+
+      const error = await capturarError(llamar(api))
+
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({ kind: 'validation', status: 422, message: 'La fecha no es válida' })
+    })
+
+    it('un 500 en publishDay da ApiError http con el mensaje del servidor', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.json({ error: 'La base de datos no responde' }, { status: 500 }))
+
+      const error = await capturarError(api.publishDay('2026-11-02'))
+
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({ kind: 'http', status: 500, message: 'La base de datos no responde' })
+    })
+
+    it('un error de red en unpublishDay da ApiError network', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.error())
+
+      const error = await capturarError(api.unpublishDay('2026-11-02'))
+
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({ kind: 'network', status: null, message: "Couldn't connect to the server" })
+    })
+
+    it('un 200 con HTML en getPublishedDays da ApiError invalid_response', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.html('<html></html>'))
+
+      const error = await capturarError(api.getPublishedDays({ from: '2026-11-01', to: '2026-11-07' }))
+
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({ kind: 'invalid_response', status: 200 })
+    })
+
+    it('un 404 en unpublishDay da ApiError not_found', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => new HttpResponse(null, { status: 404 }))
+
+      const error = await capturarError(api.unpublishDay('2026-11-02'))
+
+      expect(error).toMatchObject({ kind: 'not_found', status: 404, message: 'Resource not found' })
     })
   })
 

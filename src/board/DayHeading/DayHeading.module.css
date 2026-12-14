@@ -33,3 +33,16 @@
 .today {
   color: var(--color-accent);
 }
+
+.published {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.draft .name,
+.draft .number {
+  opacity: 0.5;
+}

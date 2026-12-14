@@ -1,5 +1,5 @@
 import { addDays } from 'date-fns'
-import type { Absence, Employee, EmployeeHours, Job, ScheduleResponse } from '../api/types'
+import type { Absence, Employee, EmployeeHours, Job, PublishedDay, ScheduleResponse } from '../api/types'
 import { getWeekRange, parseIsoDate, toIsoDate } from '../lib/dates'
 
 const JOB_NAMES = [
@@ -84,5 +84,8 @@ export function createSeed(today: Date) {
     { employeesId: 2, name: 'Jorge Pérez', totalHrs: 40 },
     { employeesId: 3, name: 'Ana López', totalHrs: 12 },
   ]
-  return { employees, jobs, schedules, absences, hours }
+  const publishedDays: PublishedDay[] = [
+    { date: day(1), publishedAt: `${day(1)}T16:05:00Z`, publishedBy: 'Demo User' },
+  ]
+  return { employees, jobs, schedules, absences, hours, publishedDays }
 }

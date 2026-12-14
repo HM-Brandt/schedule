@@ -2,13 +2,13 @@
 
 Este documento describe la API que el frontend del tablero semanal (la aplicación de la raíz de este repositorio) espera del backend. Sirve para quien implemente el backend: el frontend ya está construido contra este contrato y, en desarrollo, contra unos datos de prueba que lo reproducen.
 
-La API intercambia JSON y tiene once endpoints: dos de consulta (empleados y catálogo de trabajos), seis para gestionar las programaciones de trabajos y sus empleados asignados, y tres para las ausencias de los empleados. Se apoya en MySQL con tres tablas nuevas, sin modificar las existentes `jobs` y `employees` (ver [`schema.sql`](./schema.sql)).
+La API intercambia JSON y tiene catorce endpoints: dos de consulta (empleados y catálogo de trabajos), seis para gestionar las programaciones de trabajos y sus empleados asignados, tres para las ausencias de los empleados y tres para publicar días. Se apoya en MySQL con cuatro tablas nuevas, sin modificar las existentes `jobs` y `employees` (ver [`schema.sql`](./schema.sql)).
 
 Las fuentes de verdad son los specs `schedule-api` de los cambios de OpenSpec:
 
 - `openspec/changes/schedule-assign/specs/schedule-api/spec.md`: empleados, trabajos y programaciones.
 - `openspec/changes/employee-absences/specs/schedule-api/spec.md`: ausencias y su efecto en las programaciones.
-- `openspec/changes/copy-schedules-and-filters/specs/schedule-api/spec.md`: copia de programaciones.
+- `openspec/changes/copy-schedules-and-filters/specs/schedule-api/spec.md`: copia de programaciones y días publicados.
 
 Si este documento y un spec no coinciden, manda el spec. Los casos que los specs no detallan están resueltos en "Casos límite", al final.
 
@@ -38,6 +38,8 @@ Todas las rutas son relativas a la URL base del backend, que el frontend lee de 
 > No pases las fechas por `Date`/`DateTime` con zona horaria ni por UTC: un desplazamiento de unas horas puede mover una programación o una ausencia al día anterior o al siguiente. Usa columnas `DATE` y `TIME` y trátalas como texto en la frontera de la API.
 >
 > Para probar la integración, crea una programación en **domingo** y otra en **sábado** (el primer y el último día de la semana del tablero) y comprueba que siguen en su día al volver a consultarlas.
+>
+> La única excepción es `publishedAt` de los días publicados: es un instante, no una fecha del tablero, y va **siempre en UTC** (ver "PublishedDay").
 
 ## Errores
 
@@ -168,6 +170,24 @@ Una ausencia indica que un empleado no está disponible un día concreto. Un emp
 | `absenceType` | texto | `"Off"`, `"Vacation"`, `"Sick"` u `"Other"`. |
 | `absenceComment` | texto o `null` | `employee_absences.absence_comment`. `null` si no tiene comentario. |
 
+### PublishedDay
+
+Un día publicado es una fecha que quien planifica marcó como lista. La aplicación de solo lectura muestra solo las programaciones de los días publicados. La publicación marca el día, no guarda una copia: los cambios posteriores en un día publicado se ven en el acto.
+
+```json
+{
+  "date": "2026-11-02",
+  "publishedAt": "2026-11-02T16:05:00Z",
+  "publishedBy": "Demo User"
+}
+```
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `date` | texto `YYYY-MM-DD` | `published_days.published_date`. Un día tiene como máximo una fila. |
+| `publishedAt` | texto ISO 8601 UTC | `published_days.published_at`, con el formato exacto `YYYY-MM-DDTHH:mm:ssZ`, sin milisegundos. El frontend lo muestra en hora local. |
+| `publishedBy` | texto | `published_days.published_by`. Nombre del usuario de la sesión que publicó el día. |
+
 Los nombres de los empleados y trabajos de los ejemplos son ilustrativos; los ids, el trabajo 7, la programación 101 y la ausencia 41 son los de los specs.
 
 ## Endpoints
@@ -185,6 +205,9 @@ Los nombres de los empleados y trabajos de los ejemplos son ilustrativos; los id
 | `GET` | `v2/job-management/absences` | Listar ausencias de un rango de fechas |
 | `POST` | `v2/job-management/absences` | Crear una ausencia y retirar al empleado de sus programaciones de ese día |
 | `DELETE` | `v2/job-management/absences/{id}` | Eliminar una ausencia |
+| `GET` | `v2/job-management/published-days` | Listar días publicados de un rango de fechas |
+| `PUT` | `v2/job-management/published-days/{date}` | Publicar un día |
+| `DELETE` | `v2/job-management/published-days/{date}` | Despublicar un día |
 
 ### `GET v1/employee`
 
@@ -778,6 +801,119 @@ Sin cuerpo. Después, la ausencia 41 ya no aparece en `GET v2/job-management/abs
 | `204` | Eliminada. Sin cuerpo. |
 | `404` | La ausencia no existe o el id no es numérico. |
 
+### `GET v2/job-management/published-days`
+
+Lista los días publicados con fecha entre `from` y `to`, **ambos incluidos**, ordenados por `date`.
+
+**Parámetros de consulta**
+
+| Parámetro | Obligatorio | Descripción |
+|---|---|---|
+| `from` | Sí | Primer día, `YYYY-MM-DD`. |
+| `to` | Sí | Último día, `YYYY-MM-DD`. |
+
+El frontend pide la misma semana de domingo a sábado que para las programaciones.
+
+**Validaciones** (todas responden `422`)
+
+- Falta `from` o `to`.
+- `from` o `to` no es una fecha válida, por ejemplo `from=2026-13-01`.
+- `from` es posterior a `to`.
+
+**Ejemplo de petición**
+
+```http
+GET v2/job-management/published-days?from=2026-11-01&to=2026-11-07
+```
+
+**Ejemplo de respuesta**
+
+Con el 2026-11-02 y el 2026-11-03 publicados:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[
+  { "date": "2026-11-02", "publishedAt": "2026-11-02T16:05:00Z", "publishedBy": "Demo User" },
+  { "date": "2026-11-03", "publishedAt": "2026-11-03T09:12:00Z", "publishedBy": "Demo User" }
+]
+```
+
+**Códigos de estado**
+
+| Código | Cuándo |
+|---|---|
+| `200` | Rango válido. Una semana sin días publicados devuelve `[]`. |
+| `422` | Alguna de las validaciones anteriores falla. |
+
+### `PUT v2/job-management/published-days/{date}`
+
+Publica el día `{date}`. **Sin cuerpo**: `publishedBy` se toma del usuario de la sesión (el del token), nunca de la petición, y `publishedAt` es el momento en que se guarda.
+
+Es **idempotente**: si el día ya estaba publicado, responde `200` con la fila guardada, sin cambiar `publishedAt` ni `publishedBy`. Un día se puede publicar aunque no tenga programaciones.
+
+En el esquema basta con `INSERT IGNORE INTO published_days (published_date, published_by) VALUES (?, ?)` y después leer la fila de esa fecha. Como `published_at` es `TIMESTAMP`, MySQL lo devuelve en la zona horaria de la sesión: usa `SET time_zone = '+00:00'` en la conexión, o conviértelo a UTC al leerlo, para que la respuesta salga en UTC.
+
+**Validaciones**
+
+- `422` si `{date}` no es una fecha válida, por ejemplo `v2/job-management/published-days/2026-13-01`.
+
+**Ejemplo de petición**
+
+```http
+PUT v2/job-management/published-days/2026-11-02
+```
+
+**Ejemplo de respuesta**
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "date": "2026-11-02", "publishedAt": "2026-11-02T16:05:00Z", "publishedBy": "Demo User" }
+```
+
+Si después se vuelve a enviar el mismo `PUT`, la respuesta es la misma, con `publishedAt` `"2026-11-02T16:05:00Z"`.
+
+**Códigos de estado**
+
+| Código | Cuándo |
+|---|---|
+| `200` | Publicado, o ya lo estaba. El cuerpo es el `PublishedDay` guardado. |
+| `422` | La fecha no es válida. |
+
+### `DELETE v2/job-management/published-days/{date}`
+
+Despublica el día `{date}`. **No cambia ninguna programación**: el día vuelve a ser un borrador y la aplicación de solo lectura deja de mostrarlo.
+
+Responde `204` también si el día no estaba publicado.
+
+**Validaciones**
+
+- `422` si `{date}` no es una fecha válida.
+
+**Ejemplo de petición**
+
+```http
+DELETE v2/job-management/published-days/2026-11-02
+```
+
+**Ejemplo de respuesta**
+
+```http
+HTTP/1.1 204 No Content
+```
+
+Sin cuerpo. Después, el 2026-11-02 ya no aparece en `GET v2/job-management/published-days` y sus programaciones siguen igual.
+
+**Códigos de estado**
+
+| Código | Cuándo |
+|---|---|
+| `204` | Despublicado, o no estaba publicado. Sin cuerpo. |
+| `422` | La fecha no es válida. |
+
 ## Conexión con el frontend
 
 El frontend arranca con datos de prueba (`VITE_USE_MOCKS=true`). Para usar el backend real, en el `.env` de la raíz del repositorio (o en `.env.local`):
@@ -821,7 +957,7 @@ Cambia `http://localhost:8000/api` por la dirección del backend, con su prefijo
 
 ### Esquema de base de datos
 
-El DDL de las tres tablas nuevas, `job_schedules`, `job_schedule_employees` y `employee_absences`, está en [`docs/schema.sql`](./schema.sql). Antes de aplicarlo, comprueba con `SHOW CREATE TABLE jobs` y `SHOW CREATE TABLE employees` que `jobs_id` y `employees_id` son `INT`; si no, ajusta las columnas de clave foránea, porque MySQL exige el mismo tipo exacto. El mismo archivo indica cómo revertirlo.
+El DDL de las cuatro tablas nuevas, `job_schedules`, `job_schedule_employees`, `employee_absences` y `published_days`, está en [`docs/schema.sql`](./schema.sql). Antes de aplicarlo, comprueba con `SHOW CREATE TABLE jobs` y `SHOW CREATE TABLE employees` que `jobs_id` y `employees_id` son `INT`; si no, ajusta las columnas de clave foránea, porque MySQL exige el mismo tipo exacto. El mismo archivo indica cómo revertirlo.
 
 ## Casos límite
 
@@ -841,3 +977,8 @@ Reglas decididas para casos que los specs no detallan. Ya están reflejadas en c
 12. **Copiar con un empleado inactivo o ausente en el destino:** al contrario que al mover, no es un error. La copia se crea sin ese empleado y responde `201`.
 13. **Ids repetidos en `jobSchedulesIds` de `POST v2/job-management/schedules/copy`:** se ignoran. Se crea una sola copia por id.
 14. **Copiar una programación a su misma fecha:** la original cuenta como trabajo ya programado, así que la copia toma la hora en punto siguiente a la más alta de ese trabajo ese día.
+15. **`from` posterior a `to` en `GET v2/job-management/published-days`:** `422`, igual que en programaciones y ausencias.
+16. **Fecha inválida en la ruta de `published-days/{date}`:** `422`, no `404`, porque la fecha no identifica un recurso que deba existir: se puede publicar o despublicar cualquier día válido.
+17. **Publicar un día ya publicado:** `200` con la fila guardada, sin cambiarla.
+18. **Despublicar un día que no estaba publicado:** `204`.
+19. **Publicar un día sin programaciones:** válido. `published_days` no tiene claves foráneas.

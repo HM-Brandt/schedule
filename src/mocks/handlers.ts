@@ -26,6 +26,13 @@ const isTime = (value: unknown): value is string => /^([01]\d|2[0-3]):[0-5]\d$/.
 
 const normalizeComment = (value: string | null | undefined) => (value?.trim() ? value : null)
 
+const mockUser = {
+  email: 'demo@hmbrandt.com',
+  fullName: 'Demo User',
+  id: '1',
+  roles: [{ id: 1, name: 'Admin' }],
+}
+
 export function createHandlers(seed: ReturnType<typeof createSeed>) {
   const { employees, jobs } = seed
   let schedules = seed.schedules.map((schedule) => ({
@@ -35,6 +42,7 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
   let nextId = Math.max(0, ...schedules.map((schedule) => schedule.jobSchedulesId)) + 1
   let absences = seed.absences.map((absence) => ({ ...absence }))
   let nextAbsenceId = Math.max(0, ...absences.map((absence) => absence.employeeAbsencesId)) + 1
+  let publishedDays = seed.publishedDays.map((publishedDay) => ({ ...publishedDay }))
 
   const findSchedule = (id: string) =>
     schedules.find((schedule) => String(schedule.jobSchedulesId) === id)
@@ -65,14 +73,7 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
   }
 
   return [
-    http.get('*/auth/me', () =>
-      HttpResponse.json({
-        email: 'demo@hmbrandt.com',
-        fullName: 'Demo User',
-        id: '1',
-        roles: [{ id: 1, name: 'Admin' }],
-      }),
-    ),
+    http.get('*/auth/me', () => HttpResponse.json(mockUser)),
 
     http.post('*/auth/refresh', () =>
       HttpResponse.json({ token: 'mock-token', refreshToken: 'mock-refresh-token', userId: '1' }),
@@ -291,6 +292,40 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
       const absence = absences.find((candidate) => String(candidate.employeeAbsencesId) === params.id)
       if (!absence) return error(404, `No existe la ausencia ${params.id}`)
       absences = absences.filter((candidate) => candidate !== absence)
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.get('*/v2/job-management/published-days', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const from = params.get('from')
+      const to = params.get('to')
+      const failure = invalidRange(from, to)
+      if (failure) return failure
+      return HttpResponse.json(
+        publishedDays
+          .filter((publishedDay) => publishedDay.date >= from! && publishedDay.date <= to!)
+          .sort((a, b) => a.date.localeCompare(b.date)),
+      )
+    }),
+
+    http.put('*/v2/job-management/published-days/:date', ({ params }) => {
+      const date = params.date
+      if (!isDate(date)) return error(422, 'La fecha no es válida')
+      let publishedDay = publishedDays.find((candidate) => candidate.date === date)
+      if (!publishedDay) {
+        publishedDay = {
+          date,
+          publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          publishedBy: mockUser.fullName,
+        }
+        publishedDays.push(publishedDay)
+      }
+      return HttpResponse.json(publishedDay)
+    }),
+
+    http.delete('*/v2/job-management/published-days/:date', ({ params }) => {
+      if (!isDate(params.date)) return error(422, 'La fecha no es válida')
+      publishedDays = publishedDays.filter((candidate) => candidate.date !== params.date)
       return new HttpResponse(null, { status: 204 })
     }),
   ]

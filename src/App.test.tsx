@@ -61,10 +61,8 @@ function renderApp() {
 
 /** Encabezados de los días en el orden del tablero, como `"Sun 1"`, `"Mon 2"`… */
 function diasVisibles(): string[] {
-  return screen.getAllByText(NOMBRES_DE_DIA).map((nombre) => {
-    const texto = (nombre.parentElement as HTMLElement).textContent ?? ''
-    return texto.replace(/^([A-Za-z]{3})(\d+)$/, '$1 $2')
-  })
+  // El encabezado también lleva el checkbox "Published": se lee solo el nombre y el número del día.
+  return screen.getAllByText(NOMBRES_DE_DIA).map((nombre) => `${nombre.textContent} ${nombre.nextElementSibling?.textContent}`)
 }
 
 /** Encabezados de día marcados como día actual. */
