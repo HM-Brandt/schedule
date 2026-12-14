@@ -4,8 +4,7 @@
 // Cubren la decisión 6 de `design.md` (tabla de inversas, reasignación de id al deshacer un
 // quitar y "si la operación inversa falla, se muestra el error y la entrada vuelve a la pila")
 // y, de `specs/weekly-schedule-board/spec.md`, los requisitos "Deshacer" (incluido "Deshacer un
-// quitar con un empleado inactivo"), "Duplicar una programación" (la copia lleva solo los
-// empleados activos) y "Respuesta inmediata y error al guardar".
+// quitar con un empleado inactivo"), "Copiar una programación" y "Empleados que no se copian" y "Respuesta inmediata y error al guardar".
 //
 // Para cada acción se comprueba la entrada que queda en la pila cuando el servidor confirma, que
 // no se apila nada si falla, y las peticiones que envía `undo()`.
@@ -89,6 +88,7 @@ function prepararServidor() {
   }
   server.resetHandlers(
     http.post('/v2/job-management/schedules', anotar),
+    http.post('/v2/job-management/schedules/copy', anotar),
     http.patch('/v2/job-management/schedules/:id', anotar),
     http.delete('/v2/job-management/schedules/:id', anotar),
     http.put('/v2/job-management/schedules/:id/employees', anotar),
@@ -239,26 +239,46 @@ describe('useScheduleActions: cada acción apila su inversa al confirmar el serv
     await waitFor(() => expect(programacion(arnes, 1).startTime).toBe('07:00'))
   })
 
-  it('duplicar: entrada "Job duplicated" con DELETE de la copia; deshacer borra la copia y deja la original', async () => {
+  it('copiar: entrada "Job copied" con DELETE de la copia; deshacer borra la copia y deja la original', async () => {
     const arnes = await montar()
 
-    await ejecutar(() => arnes.current.acciones.duplicate(programacion(arnes, 1), LUNES))
+    await ejecutar(() => arnes.current.acciones.copy([programacion(arnes, 1)], LUNES))
 
     expect(peticiones).toEqual([
-      {
-        metodo: 'POST',
-        ruta: '/v2/job-management/schedules',
-        cuerpo: { jobsId: 7, date: LUNES, startTime: '09:00', employeesIds: [3, 5] },
-      },
+      { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: LUNES } },
     ])
-    expect(arnes.current.deshacer.stack).toEqual([{ label: 'Job duplicated', ops: [{ kind: 'delete', id: 5 }] }])
-    expect(arnes.current.deshacer.toast).toEqual({ message: 'Job duplicated', kind: 'action' })
+    expect(arnes.current.deshacer.stack).toEqual([{ label: 'Job copied', ops: [{ kind: 'delete', id: 5 }] }])
+    expect(arnes.current.deshacer.toast).toEqual({ message: 'Job copied', kind: 'action' })
 
     await deshacer(arnes)
 
     expect(peticiones).toEqual([{ metodo: 'DELETE', ruta: '/v2/job-management/schedules/5', cuerpo: null }])
     await waitFor(() => expect(programacion(arnes, 5)).toBeUndefined())
     expect(programacion(arnes, 1)).toMatchObject({ date: LUNES, startTime: '07:00', employeesIds: [3, 5] })
+  })
+
+  it('copiar varias a otro día: una sola entrada de deshacer con un DELETE por copia y el aviso "3 jobs copied to Fri, Nov 6"', async () => {
+    const arnes = await montar()
+    // Las tres programaciones de lunes y martes se copian al viernes.
+    const originales = [1, 2, 3].map((id) => programacion(arnes, id))
+
+    await ejecutar(() => arnes.current.acciones.copy(originales, '2026-11-06'))
+
+    expect(peticiones).toHaveLength(1)
+    expect(peticiones[0]).toMatchObject({ metodo: 'POST', cuerpo: { jobSchedulesIds: [1, 2, 3], date: '2026-11-06' } })
+    expect(arnes.current.deshacer.stack).toHaveLength(1)
+    expect(arnes.current.deshacer.stack[0].label).toBe('3 jobs copied to Fri, Nov 6')
+    expect(arnes.current.deshacer.stack[0].ops).toHaveLength(3)
+    expect(arnes.current.deshacer.stack[0].ops.every((op) => op.kind === 'delete')).toBe(true)
+    expect(arnes.current.deshacer.toast).toEqual({ message: '3 jobs copied to Fri, Nov 6', kind: 'action' })
+
+    await deshacer(arnes)
+
+    expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['DELETE', 'DELETE', 'DELETE'])
+    await waitFor(() =>
+      expect(arnes.current.programaciones.filter((item) => item.date === '2026-11-06')).toEqual([]),
+    )
+    expect(arnes.current.deshacer.stack).toEqual([])
   })
 
   it('quitar: entrada "Job removed" con POST del mismo trabajo, fecha, hora, empleados y comentario; deshacer la vuelve a crear', async () => {
@@ -395,9 +415,9 @@ describe('useScheduleActions: si el servidor rechaza la acción no se apila nada
       ejecutar: async (arnes) => arnes.current.acciones.setComment(programacion(arnes, 1), 'Llevar andamio'),
     },
     {
-      accion: 'duplicar',
-      rechazar: () => server.use(http.post('/v2/job-management/schedules', error500)),
-      ejecutar: (arnes) => arnes.current.acciones.duplicate(programacion(arnes, 1), LUNES),
+      accion: 'copiar',
+      rechazar: () => server.use(http.post('/v2/job-management/schedules/copy', error500)),
+      ejecutar: (arnes) => arnes.current.acciones.copy([programacion(arnes, 1)], LUNES),
     },
     {
       accion: 'quitar',
@@ -536,15 +556,20 @@ describe('comentario (tareas 12.2 y 12.3)', () => {
     await waitFor(() => expect(programacion(arnes, 5)?.scheduleComment).toBe('Llevar escalera'))
   })
 
-  it('escenario "Duplicar no copia el comentario": la copia no tiene comentario y la original conserva "Llevar escalera"', async () => {
+  it('copiar conserva la hora y el comentario de la original (el servidor solo recalcula la hora si ya está programado)', async () => {
     const arnes = await montar()
 
-    await ejecutar(() => arnes.current.acciones.duplicate(programacion(arnes, 1), LUNES))
+    // El martes no tiene "J-1024": la copia conserva las 07:00, los empleados y el comentario.
+    await ejecutar(() => arnes.current.acciones.copy([programacion(arnes, 1)], MARTES))
 
     expect(peticiones).toHaveLength(1)
-    expect(peticiones[0].cuerpo).not.toHaveProperty('scheduleComment')
     await waitFor(() => expect(programacion(arnes, 5)).toBeDefined())
-    expect(programacion(arnes, 5).scheduleComment).toBeNull()
+    expect(programacion(arnes, 5)).toMatchObject({
+      date: MARTES,
+      startTime: '07:00',
+      employeesIds: [3, 5],
+      scheduleComment: 'Llevar escalera',
+    })
     expect(programacion(arnes, 1).scheduleComment).toBe('Llevar escalera')
   })
 })
@@ -672,20 +697,16 @@ describe('UndoProvider: undo()', () => {
 })
 
 describe('empleados inactivos', () => {
-  it('duplicar copia solo los empleados activos: Ana sí y Raúl no', async () => {
+  it('copiar copia solo los empleados activos: Ana sí y Raúl no', async () => {
     programarConUnInactivo()
     const arnes = await montar()
 
-    await ejecutar(() => arnes.current.acciones.duplicate(programacion(arnes, 10), JUEVES))
+    await ejecutar(() => arnes.current.acciones.copy([programacion(arnes, 10)], JUEVES))
 
     expect(peticiones).toEqual([
-      {
-        metodo: 'POST',
-        ruta: '/v2/job-management/schedules',
-        cuerpo: { jobsId: 14, date: JUEVES, startTime: '07:00', employeesIds: [3] },
-      },
+      { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [10], date: JUEVES } },
     ])
-    expect(arnes.current.deshacer.stack).toEqual([{ label: 'Job duplicated', ops: [{ kind: 'delete', id: 11 }] }])
+    expect(arnes.current.deshacer.stack).toEqual([{ label: 'Job copied', ops: [{ kind: 'delete', id: 11 }] }])
     await waitFor(() => expect(programacion(arnes, 11).employeesIds).toEqual([3]))
   })
 

@@ -17,7 +17,7 @@ export type DropAction =
   | { kind: 'none' }
   | { kind: 'create'; job: Job; date: IsoDate }
   | { kind: 'move'; schedule: Schedule; date: IsoDate }
-  | { kind: 'duplicate'; schedule: Schedule; date: IsoDate }
+  | { kind: 'copy'; schedule: Schedule; date: IsoDate }
   | { kind: 'remove'; schedule: Schedule }
   | { kind: 'assign'; employeeId: number; schedule: Schedule }
   | { kind: 'transfer'; employeeId: number; fromScheduleId: number; schedule: Schedule }
@@ -46,7 +46,7 @@ export function resolveDrop(
   }
   if (source.kind === 'catalog-job' && target?.kind === 'day') return { kind: 'create', job: source.job, date: target.date }
   if (source.kind === 'schedule-card' && target?.kind === 'day') {
-    if (altKey) return { kind: 'duplicate', schedule: source.schedule, date: target.date }
+    if (altKey) return { kind: 'copy', schedule: source.schedule, date: target.date }
     if (target.date === source.schedule.date) return NONE
     const employeeIds = absentEmployees(source.schedule.employeesIds, target.date, absences)
     if (employeeIds.length > 0) return { kind: 'blocked-move', schedule: source.schedule, date: target.date, employeeIds }

@@ -10,7 +10,8 @@
 // guardar lo que se editaba antes de cerrar, click en otra tarjeta y "Undo" cierra el detalle.
 //
 // El requisito "Duplicar una programación" se eliminó (cambio `copy-schedules-and-filters`): el
-// detalle ya no tiene botón "Duplicate". Las horas de cada empleado se prueban más abajo.
+// detalle ya no tiene botón "Duplicate" y lo sustituye "Copy to…" (tarea 4.3, al final del
+// archivo). Las horas de cada empleado se prueban más abajo.
 //
 // Se monta la aplicación completa: el detalle se abre al pulsar una tarjeta y sus cambios se
 // comprueban en el tablero y en las peticiones que llegan al servidor.
@@ -84,6 +85,7 @@ function prepararServidor() {
   }
   server.resetHandlers(
     http.post('/v2/job-management/schedules', anotar),
+    http.post('/v2/job-management/schedules/copy', anotar),
     http.patch('/v2/job-management/schedules/:id', anotar),
     http.delete('/v2/job-management/schedules/:id', anotar),
     http.put('/v2/job-management/schedules/:id/employees', anotar),
@@ -909,5 +911,144 @@ describe('ScheduleDetail: tipo y dirección del trabajo', () => {
       'href',
       'https://www.google.com/maps/search/?api=1&query=Calle%20Mayor%201',
     )
+  })
+})
+
+// Tarea 4.3 de `copy-schedules-and-filters`: requisito "Copiar una programación" de
+// `specs/weekly-schedule-board/spec.md` (escenarios "Copiar al día siguiente desde el detalle" y
+// "Copiar a otra semana") y "Copiar es una sola operación" (la acción queda deshabilitada mientras
+// se copia). La copia la crea el servidor de la semilla con `POST .../schedules/copy`.
+describe('ScheduleDetail: "Copy to…"', () => {
+  const MARTES = '2026-11-03'
+  const VIERNES = '2026-11-06'
+  const LUNES_SIGUIENTE = '2026-11-09'
+
+  const campoCopiar = (detalle: HTMLElement) => within(detalle).getByLabelText('Copy to') as HTMLInputElement
+  const botonCopiar = (detalle: HTMLElement) => within(detalle).getByRole('button', { name: 'Copy' })
+
+  /** Añade a la semilla "J-1024 Pintar oficina" el viernes a las 07:00 con Ana. */
+  function programarElViernes() {
+    semilla.schedules.push({
+      jobSchedulesId: 10,
+      jobsId: semilla.jobs[6].jobsId,
+      date: VIERNES,
+      startTime: '07:00',
+      employeesIds: [3],
+      scheduleComment: null,
+    })
+  }
+
+  it('propone el día siguiente a la programación', async () => {
+    await renderApp()
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    expect(campoCopiar(detalle)).toHaveValue(MARTES)
+    expect(botonCopiar(detalle)).toBeEnabled()
+  })
+
+  it('escenario "Copiar al día siguiente desde el detalle": el martes tiene una nueva con la misma hora, empleados y comentario, y el lunes conserva la suya', async () => {
+    await renderApp()
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    fireEvent.click(botonCopiar(detalle))
+
+    await waitFor(() => expect(tarjetasDelDia('Tue')).toHaveLength(2))
+    expect(peticiones).toEqual([
+      { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: MARTES } },
+    ])
+    const copia = tarjeta('Tue', 'J-1024')
+    expect(copia).toHaveTextContent('Pintar oficina')
+    expect(copia).toHaveTextContent('07:00')
+    expect(iniciales(copia)).toEqual(['AL', 'LM'])
+    expect(iconoComentario(copia)).toHaveAttribute('aria-label', 'Comment: Llevar escalera')
+    expect(tarjetasDelDia('Mon')).toHaveLength(2)
+    expect(iniciales(tarjeta('Mon', '07:00'))).toEqual(['AL', 'LM'])
+    expect(iconoComentario(tarjeta('Mon', '07:00'))).not.toBeNull()
+  })
+
+  it('el detalle no se cierra al copiar', async () => {
+    await renderApp()
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    fireEvent.click(botonCopiar(detalle))
+
+    await waitFor(() => expect(tarjetasDelDia('Tue')).toHaveLength(2))
+    expect(screen.getByRole('dialog', { name: 'J-1024 Pintar oficina' })).toBeInTheDocument()
+  })
+
+  it('copiar con la misma fecha: la copia queda a la hora siguiente de ese trabajo, 09:00', async () => {
+    await renderApp()
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    fireEvent.change(campoCopiar(detalle), { target: { value: LUNES } })
+    fireEvent.click(botonCopiar(detalle))
+
+    await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(3))
+    expect(horasDelDia('Mon')).toEqual(['07:00', '08:00', '09:00'])
+  })
+
+  it('escenario "Copiar a otra semana": del viernes al lunes de la semana siguiente; al pasar a esa semana el lunes muestra la copia', async () => {
+    programarElViernes()
+    await renderApp(5)
+    const detalle = abrirDetalle(tarjeta('Fri', 'J-1024'), 'J-1024 Pintar oficina')
+
+    fireEvent.change(campoCopiar(detalle), { target: { value: LUNES_SIGUIENTE } })
+    fireEvent.click(botonCopiar(detalle))
+    await waitFor(() =>
+      expect(peticiones).toEqual([
+        {
+          metodo: 'POST',
+          ruta: '/v2/job-management/schedules/copy',
+          cuerpo: { jobSchedulesIds: [10], date: LUNES_SIGUIENTE },
+        },
+      ]),
+    )
+    // La copia queda fuera de la semana visible: el viernes conserva solo la original.
+    expect(tarjetasDelDia('Fri')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+
+    await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(1))
+    expect(tarjetasDelDia('Mon')[0]).toHaveTextContent('J-1024')
+    expect(tarjetasDelDia('Mon')[0]).toHaveTextContent('07:00')
+    expect(iniciales(tarjetasDelDia('Mon')[0])).toEqual(['AL'])
+  })
+
+  it('con la fecha vacía, "Copy" está deshabilitado y no envía nada', async () => {
+    await renderApp()
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    fireEvent.change(campoCopiar(detalle), { target: { value: '' } })
+
+    expect(botonCopiar(detalle)).toBeDisabled()
+    fireEvent.click(botonCopiar(detalle))
+    await sinPeticiones()
+  })
+
+  it('"Copy" queda deshabilitado mientras se copia y no hay copia hasta que responde el servidor', async () => {
+    await renderApp()
+    let liberar!: () => void
+    const pausa = new Promise<void>((resolve) => {
+      liberar = resolve
+    })
+    server.use(
+      http.post('/v2/job-management/schedules/copy', async () => {
+        await pausa
+        return undefined
+      }),
+    )
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    fireEvent.click(botonCopiar(detalle))
+
+    await waitFor(() => expect(botonCopiar(detalle)).toBeDisabled())
+    expect(tarjetasDelDia('Tue')).toHaveLength(1)
+
+    await act(async () => {
+      liberar()
+    })
+
+    await waitFor(() => expect(tarjetasDelDia('Tue')).toHaveLength(2))
+    await waitFor(() => expect(botonCopiar(detalle)).toBeEnabled())
   })
 })

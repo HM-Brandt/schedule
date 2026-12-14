@@ -26,7 +26,7 @@ export function ScheduleDndProvider({
   absences: Absence[]
   children: ReactNode
 }) {
-  const actions = useScheduleActions(schedules, absences)
+  const actions = useScheduleActions(schedules)
   const employees = useEmployees()
   const lookup = useMemo(() => absenceLookup(absences), [absences])
   const [pending, setPending] = useState<{ employeeId: number; date: IsoDate } | null>(null)
@@ -44,7 +44,7 @@ export function ScheduleDndProvider({
         })
         if (action.kind === 'create') actions.create(action.job, action.date)
         if (action.kind === 'move') actions.move(action.schedule, action.date)
-        if (action.kind === 'duplicate') actions.duplicate(action.schedule, action.date)
+        if (action.kind === 'copy') actions.copy([action.schedule], action.date)
         if (action.kind === 'remove') actions.remove(action.schedule)
         if (action.kind === 'assign') {
           actions.setEmployees(action.schedule, [...action.schedule.employeesIds, action.employeeId])

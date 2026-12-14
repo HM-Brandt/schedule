@@ -10,7 +10,7 @@ import {
   removeCachedSchedule,
   snapshotSchedules,
 } from './scheduleCache'
-import type { CreateAbsenceBody, IsoDate, Job, StartTime, UpdateScheduleBody } from './types'
+import type { CreateAbsenceBody, IsoDate, Job, Schedule, StartTime, UpdateScheduleBody } from './types'
 
 type Snapshot = { snapshot: [QueryKey, unknown][] }
 
@@ -59,6 +59,24 @@ export function useCreateSchedule() {
     },
     onSuccess: (schedule, _variables, result, context) => putSchedule(context.client, schedule, result.tempId),
     ...rollbackAndRefetch([['schedules']]),
+  })
+}
+
+export function useCopySchedules() {
+  return useMutation({
+    mutationFn: ({ schedules, date }: { schedules: Schedule[]; date: IsoDate }) =>
+      api
+        .copySchedules({ jobSchedulesIds: schedules.map((schedule) => schedule.jobSchedulesId), date })
+        .then((responses) =>
+          responses.map((response) =>
+            toSchedule(
+              response,
+              schedules.find((schedule) => schedule.job.jobsId === response.jobsId)?.job ?? unknownJob(response.jobsId),
+            ),
+          ),
+        ),
+    onSuccess: (copies, _variables, _result, context) => copies.forEach((copy) => putSchedule(context.client, copy)),
+    onSettled: (_data, _error, _variables, _result, context) => context.client.invalidateQueries({ queryKey: ['schedules'] }),
   })
 }
 

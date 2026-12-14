@@ -1,4 +1,5 @@
 .heading {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -15,6 +16,18 @@
 .number {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
+}
+
+.copy {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: inline-flex;
+  padding: var(--space-1);
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 .today {

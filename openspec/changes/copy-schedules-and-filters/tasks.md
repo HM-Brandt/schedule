@@ -21,10 +21,10 @@
 
 ## 4. Copiar en la interfaz
 
-- [ ] 4.1 Implementar `useCopySchedules`, no optimista, y verificar con tests que las copias entran en la caché de su semana al responder y que ante un error no aparece ninguna
-- [ ] 4.2 Sustituir `duplicate` por `copy` en las acciones y en el Alt+arrastre, con una sola entrada de deshacer, y verificar con tests los escenarios "Copiar con Alt en otro día" y "Deshacer la copia de un día"
-- [ ] 4.3 Añadir "Copy to…" al detalle y verificar con tests los escenarios "Copiar al día siguiente desde el detalle" y "Copiar a otra semana"
-- [ ] 4.4 Construir `CopyDayDialog`, abrirlo desde `DayHeading` en días con programaciones, y verificar con tests los escenarios de "Copiar un día" y "Copiar es una sola operación"
+- [x] 4.1 Implementar `useCopySchedules`, no optimista, y verificar con tests que las copias entran en la caché de su semana al responder y que ante un error no aparece ninguna
+- [x] 4.2 Sustituir `duplicate` por `copy` en las acciones y en el Alt+arrastre, con una sola entrada de deshacer, y verificar con tests los escenarios "Copiar con Alt en otro día" y "Deshacer la copia de un día"
+- [x] 4.3 Añadir "Copy to…" al detalle y verificar con tests los escenarios "Copiar al día siguiente desde el detalle" y "Copiar a otra semana"
+- [x] 4.4 Construir `CopyDayDialog`, abrirlo desde `DayHeading` en días con programaciones, y verificar con tests los escenarios de "Copiar un día" y "Copiar es una sola operación"
 
 ## 5. Publicar días
 

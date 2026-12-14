@@ -2,7 +2,7 @@
 // `schedule-assign`) con `msw/node`.
 //
 // Cubren de `specs/weekly-schedule-board/spec.md` los requisitos "Mover una programación a
-// otro día", "Duplicar una programación" (escenario "Duplicar con Alt en otro día") y "Quitar
+// otro día", "Copiar una programación" (escenario "Copiar con Alt en otro día") y "Quitar
 // una programación" (escenario "Arrastrar de vuelta al catálogo"); de
 // `specs/employee-assignment/spec.md`, "Asignar un empleado arrastrándolo", "Sin asignaciones
 // repetidas en una programación", "Varios trabajos por empleado en el mismo día", "Mover un
@@ -100,6 +100,7 @@ function prepararServidor() {
   }
   server.resetHandlers(
     http.post('/v2/job-management/schedules', anotar),
+    http.post('/v2/job-management/schedules/copy', anotar),
     http.patch('/v2/job-management/schedules/:id', anotar),
     http.delete('/v2/job-management/schedules/:id', anotar),
     http.put('/v2/job-management/schedules/:id/employees', anotar),
@@ -257,19 +258,15 @@ describe('ScheduleDndProvider', () => {
     })
   })
 
-  describe('duplicar con Alt', () => {
-    it('del lunes al viernes: POST con el mismo trabajo, Ana y Luis y la hora por defecto 07:00; el lunes conserva la suya', async () => {
+  describe('copiar con Alt', () => {
+    it('escenario "Copiar con Alt en otro día": del lunes al viernes, POST a la ruta de copia; el viernes tiene una nueva con Ana y Luis a las 07:00 y el lunes conserva la suya', async () => {
       await renderTablero()
 
       await arrastrar('schedule-1', `day-${VIERNES}`, { altKey: true })
 
       await waitFor(() =>
         expect(peticiones).toEqual([
-          {
-            metodo: 'POST',
-            ruta: '/v2/job-management/schedules',
-            cuerpo: { jobsId: 7, date: VIERNES, startTime: '07:00', employeesIds: [3, 5] },
-          },
+          { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: VIERNES } },
         ]),
       )
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
@@ -282,16 +279,19 @@ describe('ScheduleDndProvider', () => {
       expect(iniciales(tarjetasDelDia('Mon')[0])).toEqual(['AL', 'LM'])
     })
 
-    it('copia los empleados de la tarjeta arrastrada, no los de otra del mismo trabajo', async () => {
+    it('copia la tarjeta arrastrada, no otra del mismo trabajo: con su hora 08:00 y solo Ana', async () => {
       await renderTablero()
 
       await arrastrar('schedule-2', `day-${VIERNES}`, { altKey: true })
 
       await waitFor(() => expect(peticiones).toHaveLength(1))
-      expect(peticiones[0].cuerpo).toEqual({ jobsId: 7, date: VIERNES, startTime: '07:00', employeesIds: [3] })
+      expect(peticiones[0].cuerpo).toEqual({ jobSchedulesIds: [2], date: VIERNES })
+      await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
+      expect(tarjetasDelDia('Fri')[0]).toHaveTextContent('08:00')
+      expect(iniciales(tarjetasDelDia('Fri')[0])).toEqual(['AL'])
     })
 
-    it('una tarjeta sin empleados: la copia se envía con la lista vacía', async () => {
+    it('una tarjeta sin empleados: la copia conserva su hora 09:30 y queda sin empleados', async () => {
       await renderTablero()
 
       await arrastrar('schedule-4', `day-${VIERNES}`, { altKey: true })
@@ -299,13 +299,16 @@ describe('ScheduleDndProvider', () => {
       await waitFor(() => expect(peticiones).toHaveLength(1))
       expect(peticiones[0]).toEqual({
         metodo: 'POST',
-        ruta: '/v2/job-management/schedules',
-        cuerpo: { jobsId: 12, date: VIERNES, startTime: '07:00', employeesIds: [] },
+        ruta: '/v2/job-management/schedules/copy',
+        cuerpo: { jobSchedulesIds: [4], date: VIERNES },
       })
+      await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
+      expect(tarjetasDelDia('Fri')[0]).toHaveTextContent('09:30')
+      expect(iniciales(tarjetasDelDia('Fri')[0])).toEqual([])
     })
 
-    // Tarea 5.2 de `employee-absences`: requisito "Duplicar a un día con empleados ausentes".
-    it('escenario "Duplicar con Luis ausente el viernes": el POST solo lleva a Ana y la copia del viernes muestra solo a Ana', async () => {
+    // Requisito "Empleados que no se copian" (los aplica el servidor).
+    it('escenario "Copiar con Luis ausente el viernes": la petición de copia no lista empleados y la copia del viernes muestra solo a Ana y la copia del viernes muestra solo a Ana', async () => {
       semilla.absences.push({
         employeeAbsencesId: 2,
         employeesId: 5,
@@ -320,11 +323,7 @@ describe('ScheduleDndProvider', () => {
 
       await waitFor(() =>
         expect(peticiones).toEqual([
-          {
-            metodo: 'POST',
-            ruta: '/v2/job-management/schedules',
-            cuerpo: { jobsId: 7, date: VIERNES, startTime: '07:00', employeesIds: [3] },
-          },
+          { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: VIERNES } },
         ]),
       )
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
@@ -350,7 +349,8 @@ describe('ScheduleDndProvider', () => {
       await arrastrar('schedule-1', `day-${VIERNES}`, { altKey: true })
 
       await waitFor(() => expect(peticiones).toHaveLength(1))
-      expect(peticiones[0].cuerpo).toEqual({ jobsId: 7, date: VIERNES, startTime: '07:00', employeesIds: [3, 5] })
+      await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
+      expect(iniciales(tarjetasDelDia('Fri')[0])).toEqual(['AL', 'LM'])
     })
 
     it('si todos los de la tarjeta están ausentes el viernes, la copia se crea sin empleados', async () => {
@@ -364,12 +364,11 @@ describe('ScheduleDndProvider', () => {
       await arrastrar('schedule-1', `day-${VIERNES}`, { altKey: true })
 
       await waitFor(() => expect(peticiones).toHaveLength(1))
-      expect(peticiones[0].cuerpo).toEqual({ jobsId: 7, date: VIERNES, startTime: '07:00', employeesIds: [] })
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
       expect(iniciales(tarjetasDelDia('Fri')[0])).toEqual([])
     })
 
-    it('la ausencia de Luis el viernes no quita a Luis al duplicar a otro día: el sábado la copia lleva a Ana y Luis', async () => {
+    it('la ausencia de Luis el viernes no quita a Luis al copiar a otro día: el sábado la copia lleva a Ana y Luis', async () => {
       semilla.absences.push({
         employeeAbsencesId: 2,
         employeesId: 5,
@@ -383,7 +382,8 @@ describe('ScheduleDndProvider', () => {
       await arrastrar('schedule-1', `day-${SABADO}`, { altKey: true })
 
       await waitFor(() => expect(peticiones).toHaveLength(1))
-      expect(peticiones[0].cuerpo).toEqual({ jobsId: 7, date: SABADO, startTime: '07:00', employeesIds: [3, 5] })
+      await waitFor(() => expect(tarjetasDelDia('Sat')).toHaveLength(1))
+      expect(iniciales(tarjetasDelDia('Sat')[0])).toEqual(['AL', 'LM'])
     })
 
     it('en su mismo día: la copia queda a la hora siguiente a la más alta de ese trabajo, 09:00', async () => {
@@ -393,11 +393,7 @@ describe('ScheduleDndProvider', () => {
 
       await waitFor(() =>
         expect(peticiones).toEqual([
-          {
-            metodo: 'POST',
-            ruta: '/v2/job-management/schedules',
-            cuerpo: { jobsId: 7, date: LUNES, startTime: '09:00', employeesIds: [3, 5] },
-          },
+          { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: LUNES } },
         ]),
       )
       await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(3))
@@ -422,7 +418,7 @@ describe('ScheduleDndProvider', () => {
       expect(within(catalogo).getAllByRole('listitem')).toHaveLength(29)
     })
 
-    it('con Alt pulsado también la quita: Alt solo duplica al soltar en un día', async () => {
+    it('con Alt pulsado también la quita: Alt solo copia al soltar en un día', async () => {
       await renderTablero()
 
       await arrastrar('schedule-1', 'catalog', { altKey: true })

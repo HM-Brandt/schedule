@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createHandlers } from '../mocks/handlers'
 import { createSeed } from '../mocks/seed'
 import {
+  useCopySchedules,
   useCreateAbsence,
   useCreateSchedule,
   useDeleteAbsence,
@@ -222,6 +223,100 @@ describe('useCreateSchedule', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(client.getQueryState(SEMANA_1)?.isInvalidated).toBe(true)
     expect(client.getQueryState(SEMANA_2)?.isInvalidated).toBe(true)
+  })
+})
+
+describe('useCopySchedules', () => {
+  const original = (id: number) => semana(SEMANA_1)?.find((item) => item.jobSchedulesId === id) as Schedule
+
+  it('no es optimista: no hay copias en la caché mientras la petición está pendiente y entran al responder', async () => {
+    const liberar = pausar('post', '/v2/job-management/schedules/copy')
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1)], date: '2026-11-05' })
+    })
+
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    expect(semana(SEMANA_1)).toHaveLength(4)
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+
+    liberar()
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(semana(SEMANA_1)).toHaveLength(5)
+    expect(semana(SEMANA_1)).toContainEqual({
+      jobSchedulesId: 5,
+      job: original(1).job,
+      date: '2026-11-05',
+      startTime: '07:00',
+      employeesIds: [3, 5],
+      scheduleComment: 'Llevar escalera',
+    })
+    expect(semana(SEMANA_2)).toEqual([])
+    expect(onMutationError).not.toHaveBeenCalled()
+  })
+
+  it('varias copias entran en la caché de la semana de su fecha, con el trabajo de cada original', async () => {
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1), original(3)], date: '2026-11-10' })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+    expect(semana(SEMANA_2)).toHaveLength(2)
+    expect(semana(SEMANA_2)?.map((item) => item.job.jobsId).sort()).toEqual(
+      [original(1).job.jobsId, original(3).job.jobsId].sort(),
+    )
+    expect(semana(SEMANA_2)?.every((item) => item.date === '2026-11-10')).toBe(true)
+  })
+
+  it('una copia a una semana que no está cargada no se mete en la caché visible', async () => {
+    client.removeQueries({ queryKey: SEMANA_2 })
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1)], date: '2026-11-10' })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+    expect(semana(SEMANA_2)).toBeUndefined()
+  })
+
+  it('ante un 422 no aparece ninguna copia y se emite el mensaje de error', async () => {
+    const antes = estadoCache()
+    server.use(
+      http.post('/v2/job-management/schedules/copy', () =>
+        HttpResponse.json({ error: 'No existe la programación 99' }, { status: 422 }),
+      ),
+    )
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1), original(2)], date: '2026-11-05' })
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(estadoCache()).toEqual(antes)
+    expect(onMutationError).toHaveBeenCalledTimes(1)
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't save the change\./))
+  })
+
+  it('ante un 500 la caché no cambia', async () => {
+    const antes = estadoCache()
+    server.use(http.post('/v2/job-management/schedules/copy', error500))
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1)], date: '2026-11-05' })
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(estadoCache()).toEqual(antes)
+    expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
   })
 })
 
