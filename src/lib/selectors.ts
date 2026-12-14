@@ -1,6 +1,8 @@
-import type { Absence, IsoDate, Schedule } from '../api/types'
+import type { Absence, Employee, IsoDate, Schedule } from '../api/types'
 
 export function compareSchedules(a: Schedule, b: Schedule): number {
+  const byNumber = b.job.number.localeCompare(a.job.number, undefined, { numeric: true })
+  if (byNumber !== 0) return byNumber
   if (a.startTime !== b.startTime) return a.startTime < b.startTime ? -1 : 1
   if ((a.jobSchedulesId < 0) !== (b.jobSchedulesId < 0)) return a.jobSchedulesId < 0 ? 1 : -1
   return Math.abs(a.jobSchedulesId) - Math.abs(b.jobSchedulesId)
@@ -50,4 +52,17 @@ export function absentEmployees(
   lookup: Map<number, Map<IsoDate, Absence>>,
 ): number[] {
   return employeesIds.filter((id) => lookup.get(id)?.has(date))
+}
+
+export function unassignedOn(
+  employees: Employee[],
+  day: IsoDate,
+  counts: Map<number, Map<IsoDate, number>>,
+  lookup: Map<number, Map<IsoDate, Absence>>,
+) {
+  const free = employees.filter((employee) => !counts.get(employee.employeesId)?.get(day))
+  return {
+    unassigned: free.filter((employee) => !lookup.get(employee.employeesId)?.has(day)),
+    absent: free.filter((employee) => lookup.get(employee.employeesId)?.has(day)),
+  }
 }

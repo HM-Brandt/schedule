@@ -20,6 +20,12 @@
   list-style: none;
 }
 
+.empty {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .error {
   margin: 0;
   font-size: var(--font-size-sm);

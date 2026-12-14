@@ -95,8 +95,13 @@
   color: var(--color-text);
 }
 
+.employeeName {
+  flex: 1;
+  min-width: 0;
+}
+
 .employee .button {
-  margin-left: auto;
+  padding: var(--space-1);
 }
 
 .avatar {
@@ -128,10 +133,6 @@
 .actions .button {
   justify-content: center;
   padding: var(--space-2) var(--space-3);
-}
-
-.actions .button:last-child {
-  grid-column: 1 / -1;
 }
 
 .button {

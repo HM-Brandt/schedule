@@ -194,8 +194,8 @@ test.describe('resaltado de los destinos válidos durante el arrastre', () => {
   })
 
   test('arrastrando un trabajo del catálogo se resaltan los siete días y el catálogo no', async ({ page }) => {
-    // El catálogo se ordena por número de mayor a menor: J-1047 es el primero y queda a la vista.
-    const trabajo = catalogo(page).getByRole('list').getByRole('listitem').filter({ hasText: 'J-1047' })
+    // El catálogo se ordena por número de mayor a menor y oculta los terminados: J-1046 es el primero y queda a la vista.
+    const trabajo = catalogo(page).getByRole('list').getByRole('listitem').filter({ hasText: 'J-1046' })
     const desde = await empezarArrastre(page, trabajo)
 
     for (const nombre of DIAS) await expect(dia(page, nombre)).toHaveClass(/accepting/)

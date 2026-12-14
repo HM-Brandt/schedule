@@ -201,6 +201,7 @@ function App() {
             absences={absences.data ?? []}
             days={week.days}
             employeesById={employeesById}
+            hours={hours.data}
             onClose={() => setSelectedScheduleId(null)}
           />
         )}

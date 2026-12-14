@@ -2,13 +2,15 @@
 //
 // Cubren de `specs/weekly-schedule-board/spec.md` los requisitos "Solo hora de inicio"
 // (escenario "Editar la hora de inicio": a 10:30, la tarjeta lo muestra y se reordena en su
-// día), "Duplicar una programación" (escenario "Duplicar desde el detalle en el mismo día"),
-// "Mover una programación a otro día" (con "Move to") y "Quitar una programación"; y de
+// día), "Mover una programación a otro día" (con "Move to") y "Quitar una programación"; y de
 // `specs/employee-assignment/spec.md`, "Retirar un empleado de una programación" (desde el
 // detalle) y "Empleados que pasan a inactivos" (el detalle lo marca como inactivo). También
-// cubren "Comentario de una programación" (tarea 12.2) y "Duplicar no copia el comentario", y
+// cubren "Comentario de una programación" (tarea 12.2), y
 // "Cerrar el detalle de una programación" (tarea 14.1): click fuera cierra, click dentro no,
 // guardar lo que se editaba antes de cerrar, click en otra tarjeta y "Undo" cierra el detalle.
+//
+// El requisito "Duplicar una programación" se eliminó (cambio `copy-schedules-and-filters`): el
+// detalle ya no tiene botón "Duplicate". Las horas de cada empleado se prueban más abajo.
 //
 // Se monta la aplicación completa: el detalle se abre al pulsar una tarjeta y sus cambios se
 // comprueban en el tablero y en las peticiones que llegan al servidor.
@@ -150,13 +152,13 @@ describe('ScheduleDetail', () => {
     expect(within(detalle).getByRole('heading', { name: 'Pintar oficina' })).toBeInTheDocument()
     expect(within(detalle).getByText('Mon, Nov 2', { selector: 'div' })).toBeInTheDocument()
     expect(campoHora(detalle)).toHaveValue('07:00')
-    expect(within(detalle).getByText('Ana López')).toBeInTheDocument()
-    expect(within(detalle).getByText('Luis Martínez')).toBeInTheDocument()
+    expect(within(detalle).getByText(/^Ana López/)).toBeInTheDocument()
+    expect(within(detalle).getByText(/^Luis Martínez/)).toBeInTheDocument()
     expect(within(detalle).getByRole('button', { name: 'Remove Ana López' })).toBeInTheDocument()
     expect(within(detalle).getByRole('button', { name: 'Remove Luis Martínez' })).toBeInTheDocument()
     expect(within(detalle).getByRole('combobox', { name: 'Move to' })).toHaveValue(LUNES)
     expect(within(detalle).getAllByRole('option')).toHaveLength(7)
-    for (const accion of ['Duplicate', 'Remove', 'Close']) {
+    for (const accion of ['Remove', 'Close']) {
       expect(within(detalle).getByRole('button', { name: accion })).toBeInTheDocument()
     }
     // Solo hora de inicio: ni hora de fin ni duración.
@@ -356,71 +358,13 @@ describe('ScheduleDetail', () => {
     })
   })
 
-  describe('"Duplicate"', () => {
-    it('escenario "Duplicar no copia el comentario": la copia no tiene comentario y la original conserva "Llevar escalera"', async () => {
-      semilla.schedules = semilla.schedules.filter((programacion) => programacion.jobSchedulesId !== 2)
-      await renderApp(3)
-      const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+  it('requisito REMOVED "Duplicar una programación": el detalle ya no tiene botón "Duplicate"', async () => {
+    await renderApp()
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
 
-      fireEvent.click(within(detalle).getByRole('button', { name: 'Duplicate' }))
-
-      await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(2))
-      await waitFor(() => expect(peticiones).toHaveLength(1))
-      expect(peticiones[0].cuerpo).not.toHaveProperty('scheduleComment')
-      await screen.findByText('Job duplicated')
-      expect(iconoComentario(tarjeta('Mon', '08:00'))).toBeNull()
-      expect(iconoComentario(tarjeta('Mon', '07:00'))).toHaveAttribute('title', 'Llevar escalera')
-      expect(campoComentario(screen.getByRole('dialog'))).toHaveValue('Llevar escalera')
-    })
-
-    it('escenario "Duplicar desde el detalle en el mismo día": "J-1024" (07:00) del lunes tiene una segunda a las 08:00', async () => {
-      // El lunes solo tiene "J-1024 Pintar oficina" a las 07:00, con Ana y Luis.
-      semilla.schedules = semilla.schedules.filter((programacion) => programacion.jobSchedulesId !== 2)
-      await renderApp(3)
-      const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
-
-      fireEvent.click(within(detalle).getByRole('button', { name: 'Duplicate' }))
-
-      await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(2))
-      expect(horasDelDia('Mon')).toEqual(['07:00', '08:00'])
-      for (const elemento of tarjetasDelDia('Mon')) {
-        expect(elemento).toHaveTextContent('J-1024')
-        expect(elemento).toHaveTextContent('Pintar oficina')
-      }
-      expect(iniciales(tarjeta('Mon', '08:00'))).toEqual(['AL', 'LM'])
-      await waitFor(() =>
-        expect(peticiones).toEqual([
-          {
-            metodo: 'POST',
-            ruta: '/v2/job-management/schedules',
-            cuerpo: { jobsId: 7, date: LUNES, startTime: '08:00', employeesIds: [3, 5] },
-          },
-        ]),
-      )
-      // El detalle sigue abierto en la original.
-      expect(campoHora(screen.getByRole('dialog', { name: 'J-1024 Pintar oficina' }))).toHaveValue('07:00')
-      expect(await screen.findByText('Job duplicated')).toBeInTheDocument()
-    })
-
-    it('la copia no lleva a los empleados inactivos', async () => {
-      semilla.schedules.push({ jobSchedulesId: 10, jobsId: semilla.jobs[13].jobsId, date: MIERCOLES, startTime: '07:00', employeesIds: [3, 9], scheduleComment: null })
-      await renderApp(5)
-      const detalle = abrirDetalle(tarjeta('Wed', 'J-1031'), 'J-1031 Jardín Pérez')
-
-      fireEvent.click(within(detalle).getByRole('button', { name: 'Duplicate' }))
-
-      await waitFor(() => expect(tarjetasDelDia('Wed')).toHaveLength(2))
-      expect(iniciales(tarjeta('Wed', '08:00'))).toEqual(['AL'])
-      await waitFor(() =>
-        expect(peticiones).toEqual([
-          {
-            metodo: 'POST',
-            ruta: '/v2/job-management/schedules',
-            cuerpo: { jobsId: 14, date: MIERCOLES, startTime: '08:00', employeesIds: [3] },
-          },
-        ]),
-      )
-    })
+    expect(within(detalle).queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument()
+    expect(within(detalle).getAllByRole('button').map((boton) => boton.textContent)).not.toContain('Duplicate')
+    expect(peticiones).toEqual([])
   })
 
   it('"Move to" el jueves mueve la programación con su hora y sus empleados', async () => {
@@ -470,8 +414,8 @@ describe('ScheduleDetail', () => {
 
       await waitFor(() => expect(iniciales(tarjeta('Mon', '07:00'))).toEqual(['LM']))
       const abierto = screen.getByRole('dialog', { name: 'J-1024 Pintar oficina' })
-      expect(within(abierto).queryByText('Ana López')).not.toBeInTheDocument()
-      expect(within(abierto).getByText('Luis Martínez')).toBeInTheDocument()
+      expect(within(abierto).queryByText(/^Ana López/)).not.toBeInTheDocument()
+      expect(within(abierto).getByText(/^Luis Martínez/)).toBeInTheDocument()
       await waitFor(() =>
         expect(peticiones).toEqual([
           { metodo: 'PUT', ruta: '/v2/job-management/schedules/1/employees', cuerpo: { employeesIds: [5] } },
@@ -497,9 +441,9 @@ describe('ScheduleDetail', () => {
       await renderApp(5)
       const detalle = abrirDetalle(tarjeta('Wed', 'J-1031'), 'J-1031 Jardín Pérez')
 
-      expect(within(detalle).getByText('Raúl Torres (inactive)')).toBeInTheDocument()
-      expect(within(detalle).getByText('Ana López')).toBeInTheDocument()
-      expect(within(detalle).queryByText('Ana López (inactive)')).not.toBeInTheDocument()
+      expect(within(detalle).getByText(/^Raúl Torres \(inactive\)/)).toBeInTheDocument()
+      expect(within(detalle).getByText(/^Ana López/)).toBeInTheDocument()
+      expect(within(detalle).queryByText(/^Ana López \(inactive\)/)).not.toBeInTheDocument()
 
       fireEvent.click(within(detalle).getByRole('button', { name: 'Remove Raúl Torres' }))
 
@@ -509,7 +453,7 @@ describe('ScheduleDetail', () => {
         ]),
       )
       await waitFor(() =>
-        expect(within(screen.getByRole('dialog')).queryByText('Raúl Torres (inactive)')).not.toBeInTheDocument(),
+        expect(within(screen.getByRole('dialog')).queryByText(/^Raúl Torres \(inactive\)/)).not.toBeInTheDocument(),
       )
       expect(iniciales(tarjeta('Wed', 'J-1031'))).toEqual(['AL'])
     })
@@ -532,7 +476,7 @@ describe('ScheduleDetail: cerrar el detalle', () => {
       <QueryClientProvider client={client}>
         <UndoProvider>
           <h1>Tablero</h1>
-          <ScheduleDetail scheduleId={id} schedules={programacionesConTrabajo(semilla)} absences={[]} days={DIAS} employeesById={porId} onClose={onClose} />
+          <ScheduleDetail scheduleId={id} schedules={programacionesConTrabajo(semilla)} absences={[]} days={DIAS} employeesById={porId} hours={undefined} onClose={onClose} />
         </UndoProvider>
       </QueryClientProvider>,
     )
@@ -696,7 +640,7 @@ describe('ScheduleDetail: cerrar el detalle', () => {
       fireEvent.click(tarjeta('Tue', 'J-1019'))
 
       const detalle = screen.getByRole('dialog', { name: 'J-1019 Cambiar ventanas' })
-      expect(within(detalle).getByText('Carlos Ruiz')).toBeInTheDocument()
+      expect(within(detalle).getByText(/^Carlos Ruiz/)).toBeInTheDocument()
       expect(screen.queryByRole('dialog', { name: 'J-1024 Pintar oficina' })).not.toBeInTheDocument()
     })
 
@@ -772,6 +716,80 @@ describe('ScheduleDetail: "Move to" con empleados ausentes', () => {
   })
 })
 
+// Requisito "Horas en el detalle de una programación" de `specs/employee-assignment/spec.md`:
+// junto al nombre de cada empleado, sus horas de la semana ("Ana López · 32.5 h"); y el botón de
+// quitar empleado es solo un icono con nombre accesible "Remove <nombre completo>".
+describe('ScheduleDetail: horas de cada empleado', () => {
+  const DIAS = ['2026-11-01', LUNES, '2026-11-03', MIERCOLES, JUEVES, '2026-11-06', '2026-11-07']
+
+  /** Monta solo el detalle de la programación 1 de la semilla (Ana y Luis) con las horas dadas. */
+  function renderDetalle(hours: Map<number, number> | undefined) {
+    prepararServidor()
+    const porId = new Map(semilla.employees.map((empleado) => [empleado.employeesId, empleado]))
+    render(
+      <QueryClientProvider client={client}>
+        <UndoProvider>
+          <ScheduleDetail scheduleId={1} schedules={programacionesConTrabajo(semilla)} absences={[]} days={DIAS} employeesById={porId} hours={hours} onClose={vi.fn()} />
+        </UndoProvider>
+      </QueryClientProvider>,
+    )
+    return screen.getByRole('dialog', { name: 'J-1024 Pintar oficina' })
+  }
+
+  it('muestra junto al nombre las horas de la semana: "Ana López · 32.5 h"', () => {
+    const detalle = renderDetalle(new Map([[3, 32.5], [5, 40]]))
+
+    expect(within(detalle).getByText('Ana López · 32.5 h')).toBeInTheDocument()
+    expect(within(detalle).getByText('Luis Martínez · 40 h')).toBeInTheDocument()
+  })
+
+  it('un empleado que no aparece en el mapa muestra "0 h"', () => {
+    const detalle = renderDetalle(new Map([[3, 32.5]]))
+
+    expect(within(detalle).getByText('Ana López · 32.5 h')).toBeInTheDocument()
+    expect(within(detalle).getByText('Luis Martínez · 0 h')).toBeInTheDocument()
+  })
+
+  it('con el mapa vacío todos muestran "0 h"', () => {
+    const detalle = renderDetalle(new Map())
+
+    expect(within(detalle).getByText('Ana López · 0 h')).toBeInTheDocument()
+    expect(within(detalle).getByText('Luis Martínez · 0 h')).toBeInTheDocument()
+  })
+
+  it('mientras las horas no han cargado (undefined) no muestra horas', () => {
+    const detalle = renderDetalle(undefined)
+
+    expect(within(detalle).getByText('Ana López')).toBeInTheDocument()
+    expect(within(detalle).getByText('Luis Martínez')).toBeInTheDocument()
+    expect(within(detalle).queryByText(/ h$/)).not.toBeInTheDocument()
+  })
+
+  it('redondea las horas a un decimal: 12.04 se muestra como "12 h"', () => {
+    const detalle = renderDetalle(new Map([[3, 12.04], [5, 7.25]]))
+
+    expect(within(detalle).getByText('Ana López · 12 h')).toBeInTheDocument()
+    expect(within(detalle).getByText('Luis Martínez · 7.3 h')).toBeInTheDocument()
+  })
+
+  it('el botón de quitar empleado es solo un icono: sin texto visible y con nombre accesible y título "Remove <nombre>"', () => {
+    const detalle = renderDetalle(new Map([[3, 32.5]]))
+
+    const boton = within(detalle).getByRole('button', { name: 'Remove Ana López' })
+    expect(boton).toHaveAttribute('title', 'Remove Ana López')
+    expect(boton).toHaveTextContent('')
+    expect(boton.querySelector('svg')).not.toBeNull()
+  })
+
+  it('las acciones del pie son solo "Remove" y "Close"', () => {
+    const detalle = renderDetalle(new Map())
+
+    expect(within(detalle).getByRole('button', { name: 'Remove' })).toHaveTextContent('Remove')
+    expect(within(detalle).getByRole('button', { name: 'Close' })).toHaveTextContent('Close')
+    expect(within(detalle).queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument()
+  })
+})
+
 // Debajo del nombre, el detalle muestra el tipo del trabajo y su dirección como enlace a Google
 // Maps, que se abre en otra pestaña. Cada uno se oculta si viene vacío.
 describe('ScheduleDetail: tipo y dirección del trabajo', () => {
@@ -796,7 +814,7 @@ describe('ScheduleDetail: tipo y dirección del trabajo', () => {
     render(
       <QueryClientProvider client={client}>
         <UndoProvider>
-          <ScheduleDetail scheduleId={schedule.jobSchedulesId} schedules={[schedule]} absences={[]} days={DIAS} employeesById={new Map()} onClose={onClose} />
+          <ScheduleDetail scheduleId={schedule.jobSchedulesId} schedules={[schedule]} absences={[]} days={DIAS} employeesById={new Map()} hours={undefined} onClose={onClose} />
         </UndoProvider>
       </QueryClientProvider>,
     )

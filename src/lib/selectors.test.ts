@@ -4,7 +4,7 @@
 // de `specs/weekly-schedule-board/spec.md`, e "Indicador de carga al arrastrar" de
 // `specs/employee-assignment/spec.md`.
 import { describe, expect, it } from 'vitest'
-import { trabajo } from '../test/fabricas'
+import { empleado, trabajo } from '../test/fabricas'
 import type { Absence, Job, Schedule } from '../api/types'
 import { getWeekDays } from './dates'
 import {
@@ -15,6 +15,7 @@ import {
   employeeDayCounts,
   jobWeekCounts,
   schedulesByDay,
+  unassignedOn,
 } from './selectors'
 
 const PINTAR_OFICINA: Job = trabajo(7, 'J-1024', 'Pintar oficina')
@@ -109,13 +110,53 @@ describe('schedulesByDay', () => {
 })
 
 describe('compareSchedules', () => {
-  it('ordena primero por hora de inicio', () => {
+  it('con el mismo trabajo ordena por hora de inicio', () => {
     expect(compareSchedules(programacion(9, LUNES, '07:00'), programacion(1, LUNES, '08:00'))).toBeLessThan(0)
     expect(compareSchedules(programacion(1, LUNES, '08:00'), programacion(9, LUNES, '07:00'))).toBeGreaterThan(0)
   })
 
-  it('a igual hora, la real va antes que la temporal', () => {
+  it('con el mismo trabajo y hora, la real va antes que la temporal', () => {
     expect(compareSchedules(programacion(-1, LUNES, '07:00'), programacion(100, LUNES, '07:00'))).toBeGreaterThan(0)
+  })
+
+  it('escenario "Orden por número de trabajo": J-1040 antes que J-1031 y J-1024, aunque tenga hora posterior', () => {
+    const programaciones = [
+      programacion(1, LUNES, '07:00', PINTAR_OFICINA),
+      programacion(2, LUNES, '06:00', JARDIN_PEREZ),
+      programacion(3, LUNES, '15:00', MUDANZA_LOPEZ),
+    ]
+
+    const orden = schedulesByDay(programaciones, DIAS)[LUNES].map((item) => item.job.number)
+
+    expect(orden).toEqual(['J-1040', 'J-1031', 'J-1024'])
+  })
+
+  it('compara la parte numérica del número: J-1000 va antes que J-999', () => {
+    const grande = programacion(1, LUNES, '07:00', trabajo(1, 'J-1000', 'Grande'))
+    const pequeno = programacion(2, LUNES, '07:00', trabajo(2, 'J-999', 'Pequeño'))
+
+    expect(compareSchedules(grande, pequeno)).toBeLessThan(0)
+  })
+
+  it('escenario "Orden por hora" del mismo trabajo: 07:00 antes que 09:00 y 13:00', () => {
+    const programaciones = [
+      programacion(1, LUNES, '13:00'),
+      programacion(2, LUNES, '07:00'),
+      programacion(3, LUNES, '09:00'),
+    ]
+
+    expect(horas(schedulesByDay(programaciones, DIAS)[LUNES])).toEqual(['07:00', '09:00', '13:00'])
+  })
+
+  it('escenario "Una programación nueva ocupa su lugar": la temporal de J-1031 se coloca por número y hora', () => {
+    const programaciones = [
+      programacion(1, LUNES, '07:00', PINTAR_OFICINA),
+      programacion(2, LUNES, '07:00', MUDANZA_LOPEZ),
+      programacion(-1, LUNES, '08:00', JARDIN_PEREZ),
+      programacion(3, LUNES, '07:00', JARDIN_PEREZ),
+    ]
+
+    expect(ids(schedulesByDay(programaciones, DIAS)[LUNES])).toEqual([2, 3, -1, 1])
   })
 })
 
@@ -273,5 +314,80 @@ describe('employeeDayCounts', () => {
     const contadores = employeeDayCounts([programacion(1, LUNES, '07:00', PINTAR_OFICINA, [LUIS])])
 
     expect(contadores.has(ANA)).toBe(false)
+  })
+})
+
+describe('unassignedOn', () => {
+  const EMPLEADA_ANA = empleado(ANA, 'Ana', 'López', 'Labor')
+  const EMPLEADO_BRUNO = empleado(8, 'Bruno', 'Gil', 'Labor')
+  const EMPLEADO_LUIS = empleado(LUIS, 'Luis', 'Martínez', 'Labor')
+  const EMPLEADA_CARLA = empleado(9, 'Carla', 'Ruiz', 'Labor')
+
+  const ausencia = (employeesId: number, date: string): Absence => ({
+    employeeAbsencesId: employeesId,
+    employeesId,
+    date,
+    absenceType: 'Vacation',
+    absenceComment: null,
+  })
+
+  const nombres = (lista: { firstName: string }[]) => lista.map((item) => item.firstName)
+
+  it('separa a los empleados por asignar de los ausentes', () => {
+    const contadores = employeeDayCounts([])
+    const busqueda = absenceLookup([ausencia(LUIS, MARTES)])
+
+    const { unassigned, absent } = unassignedOn([EMPLEADA_ANA, EMPLEADO_LUIS, EMPLEADO_BRUNO], MARTES, contadores, busqueda)
+
+    expect(nombres(unassigned)).toEqual(['Ana', 'Bruno'])
+    expect(nombres(absent)).toEqual(['Luis'])
+  })
+
+  it('excluye a los que tienen al menos una programación ese día', () => {
+    const contadores = employeeDayCounts([
+      programacion(1, MARTES, '07:00', PINTAR_OFICINA, [9]),
+      programacion(2, MARTES, '08:00', JARDIN_PEREZ, [9]),
+    ])
+
+    const { unassigned, absent } = unassignedOn([EMPLEADA_ANA, EMPLEADA_CARLA], MARTES, contadores, absenceLookup([]))
+
+    expect(nombres(unassigned)).toEqual(['Ana'])
+    expect(absent).toEqual([])
+  })
+
+  it('excluye también a los que tienen programación ese día aunque estén ausentes', () => {
+    const contadores = employeeDayCounts([programacion(1, MARTES, '07:00', PINTAR_OFICINA, [LUIS])])
+    const busqueda = absenceLookup([ausencia(LUIS, MARTES)])
+
+    const { unassigned, absent } = unassignedOn([EMPLEADO_LUIS, EMPLEADA_ANA], MARTES, contadores, busqueda)
+
+    expect(nombres(unassigned)).toEqual(['Ana'])
+    expect(absent).toEqual([])
+  })
+
+  it('una programación de otro día no excluye al empleado', () => {
+    const contadores = employeeDayCounts([programacion(1, LUNES, '07:00', PINTAR_OFICINA, [ANA])])
+
+    const { unassigned } = unassignedOn([EMPLEADA_ANA], MARTES, contadores, absenceLookup([]))
+
+    expect(nombres(unassigned)).toEqual(['Ana'])
+  })
+
+  it('conserva el orden de entrada en ambos grupos', () => {
+    const busqueda = absenceLookup([ausencia(LUIS, MARTES), ausencia(8, MARTES)])
+
+    const { unassigned, absent } = unassignedOn(
+      [EMPLEADO_LUIS, EMPLEADA_CARLA, EMPLEADO_BRUNO, EMPLEADA_ANA],
+      MARTES,
+      employeeDayCounts([]),
+      busqueda,
+    )
+
+    expect(nombres(unassigned)).toEqual(['Carla', 'Ana'])
+    expect(nombres(absent)).toEqual(['Luis', 'Bruno'])
+  })
+
+  it('sin empleados devuelve ambos grupos vacíos', () => {
+    expect(unassignedOn([], MARTES, employeeDayCounts([]), absenceLookup([]))).toEqual({ unassigned: [], absent: [] })
   })
 })

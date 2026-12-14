@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { Absence, Employee, IsoDate, Schedule } from '../../api/types'
 import { employeeHue } from '../../lib/colors'
@@ -422,6 +422,164 @@ describe('EmployeePanel', () => {
       const { contenedor, niveles } = recuadros(fila(screen.getByRole('list'), 'Juan García'))
       expect(niveles[4]).toBe('absent')
       expect(contenedor).toHaveAccessibleName('Assigned: none. Absent: Thu (Off)')
+    })
+  })
+
+  // Tarea 2.3 de `copy-schedules-and-filters`: requisitos "Filtro de empleados por día" y
+  // "Lista filtrada por día" de `specs/employee-assignment/spec.md`.
+  describe('filtro por día', () => {
+    const MARTES = DIAS[2]
+    const BRUNO: Employee = empleado(5, 'Bruno', 'Gil', 'Labor')
+    const CARLA: Employee = empleado(6, 'Carla', 'Ruiz', 'Labor')
+    const LUIS: Employee = empleado(7, 'Luis', 'Martínez', 'Labor')
+
+    const ausencia = (employeesId: number, date: IsoDate, absenceType: Absence['absenceType']): Absence => ({
+      employeeAbsencesId: 80 + employeesId,
+      employeesId,
+      date,
+      absenceType,
+      absenceComment: null,
+    })
+
+    const botonMartes = (contador: number) => screen.getByRole('button', { name: `Tue: ${contador} unassigned` })
+    const nombres = (lista: HTMLElement) =>
+      within(lista)
+        .getAllByRole('listitem')
+        .map((elemento) => within(elemento).getByText(/^\S+ \S+$/).textContent)
+
+    function rerenderPanel(
+      rerender: (ui: React.ReactElement) => void,
+      employees: Employee[],
+      schedules: Schedule[],
+      days = DIAS,
+      absences: Absence[] = [],
+    ) {
+      rerender(
+        <EmployeePanel
+          employees={employees}
+          error={null}
+          schedules={schedules}
+          absences={absences}
+          days={days}
+          today={HOY}
+          hours={undefined}
+        />,
+      )
+    }
+
+    it('escenario "Contador del martes": diez empleados, seis con programaciones y uno ausente indican 3', () => {
+      const diez = Array.from({ length: 10 }, (_, i) => empleado(100 + i, `Emp${String.fromCharCode(65 + i)}`, 'Prueba', 'Labor'))
+      const conProgramacion = diez.slice(0, 6).map((empleadoI) => empleadoI.employeesId)
+      renderPanel(diez, null, [programacion(MARTES, conProgramacion)], DIAS, undefined, [
+        ausencia(diez[6].employeesId, MARTES, 'Sick'),
+      ])
+
+      expect(botonMartes(3)).toHaveTextContent('3')
+    })
+
+    it('sin filtro activo se ven todos los empleados y ningún recuadro está activo', () => {
+      const { lista } = renderPanel([ANA, BRUNO, CARLA])
+
+      expect(nombres(lista)).toEqual(['Ana López', 'Bruno Gil', 'Carla Ruiz'])
+      expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+    })
+
+    it('escenario "Martes con un ausente": se ven Ana, Bruno y al final Luis atenuado con "Vacation", no Carla', () => {
+      const { lista } = renderPanel(
+        [ANA, BRUNO, CARLA, LUIS],
+        null,
+        [programacion(MARTES, [6])],
+        DIAS,
+        undefined,
+        [ausencia(7, MARTES, 'Vacation')],
+      )
+
+      fireEvent.click(botonMartes(2))
+
+      expect(nombres(lista)).toEqual(['Ana López', 'Bruno Gil', 'Luis Martínez'])
+      expect(screen.queryByText('Carla Ruiz')).not.toBeInTheDocument()
+      expect(botonMartes(2)).toHaveAttribute('aria-pressed', 'true')
+      expect(fila(lista, 'Luis Martínez')).toHaveAttribute('data-absent')
+      expect(fila(lista, 'Luis Martínez')).toHaveTextContent('Labor · Vacation')
+      expect(fila(lista, 'Ana López')).not.toHaveAttribute('data-absent')
+      expect(fila(lista, 'Bruno Gil')).not.toHaveAttribute('data-absent')
+    })
+
+    it('escenario "Quitar el filtro": pulsar de nuevo el martes vuelve a mostrar a todos', () => {
+      const { lista } = renderPanel([ANA, BRUNO, CARLA], null, [programacion(MARTES, [6])])
+
+      fireEvent.click(botonMartes(2))
+      expect(nombres(lista)).toEqual(['Ana López', 'Bruno Gil'])
+
+      fireEvent.click(botonMartes(2))
+
+      expect(nombres(lista)).toEqual(['Ana López', 'Bruno Gil', 'Carla Ruiz'])
+      expect(botonMartes(2)).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('al pulsar otro día el filtro cambia a ese día', () => {
+      const { lista } = renderPanel([ANA, BRUNO], null, [programacion(DIAS[1], [3])])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mon: 1 unassigned' }))
+      expect(nombres(lista)).toEqual(['Bruno Gil'])
+
+      fireEvent.click(botonMartes(2))
+
+      expect(nombres(lista)).toEqual(['Ana López', 'Bruno Gil'])
+      expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1)
+    })
+
+    it('escenario "Cambio de semana": con otros días ningún recuadro queda activo y se ven todos', () => {
+      const { lista, rerender } = renderPanel([ANA, BRUNO, CARLA], null, [programacion(MARTES, [6])])
+      fireEvent.click(botonMartes(2))
+      expect(nombres(lista)).toEqual(['Ana López', 'Bruno Gil'])
+
+      rerenderPanel(rerender, [ANA, BRUNO, CARLA], [], SIGUIENTE)
+
+      expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+      expect(nombres(screen.getByRole('list'))).toEqual(['Ana López', 'Bruno Gil', 'Carla Ruiz'])
+    })
+
+    it('escenario "Asignar desde la lista filtrada": Ana desaparece y el contador del martes baja en uno', () => {
+      const { lista, rerender } = renderPanel([ANA, BRUNO, CARLA])
+      fireEvent.click(botonMartes(3))
+      expect(within(lista).getByText('Ana López')).toBeInTheDocument()
+
+      rerenderPanel(rerender, [ANA, BRUNO, CARLA], [programacion(MARTES, [3])])
+
+      expect(screen.queryByText('Ana López')).not.toBeInTheDocument()
+      expect(nombres(screen.getByRole('list'))).toEqual(['Bruno Gil', 'Carla Ruiz'])
+      expect(botonMartes(2)).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('escenario "Todos asignados": muestra "Everyone is assigned on Tue" y los ausentes atenuados', () => {
+      const { lista } = renderPanel(
+        [ANA, BRUNO, LUIS],
+        null,
+        [programacion(MARTES, [3, 5])],
+        DIAS,
+        undefined,
+        [ausencia(7, MARTES, 'Off')],
+      )
+
+      fireEvent.click(botonMartes(0))
+
+      expect(screen.getByText('Everyone is assigned on Tue')).toBeInTheDocument()
+      expect(nombres(lista)).toEqual(['Luis Martínez'])
+      expect(fila(lista, 'Luis Martínez')).toHaveAttribute('data-absent')
+      expect(fila(lista, 'Luis Martínez')).toHaveTextContent('Labor · Off')
+    })
+
+    it('sin el filtro activo no aparece el mensaje de "Everyone is assigned"', () => {
+      renderPanel([ANA], null, [programacion(MARTES, [3])])
+
+      expect(screen.queryByText(/Everyone is assigned/)).not.toBeInTheDocument()
+    })
+
+    it('el filtro no cuenta a los empleados que el panel oculta (inactivos o con otro cargo)', () => {
+      renderPanel([ANA, PEDRO_INACTIVO, empleado(8, 'Oscar', 'Vega', 'Office')])
+
+      expect(botonMartes(1)).toBeInTheDocument()
     })
   })
 })

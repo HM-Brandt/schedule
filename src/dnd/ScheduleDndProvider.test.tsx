@@ -410,7 +410,7 @@ describe('ScheduleDndProvider', () => {
       const catalogo = within(
         screen.getByRole('heading', { level: 2, name: 'Jobs' }).closest('section') as HTMLElement,
       ).getByRole('list')
-      await waitFor(() => expect(within(catalogo).getAllByRole('listitem')).toHaveLength(30))
+      await waitFor(() => expect(within(catalogo).getAllByRole('listitem')).toHaveLength(29))
 
       await arrastrar('schedule-4', 'catalog')
 
@@ -419,7 +419,7 @@ describe('ScheduleDndProvider', () => {
       )
       await waitFor(() => expect(tarjetasDelDia('Thu')).toHaveLength(0))
       expect(within(catalogo).getByText('J-1029').closest('li')).toHaveTextContent('Instalar lámparas')
-      expect(within(catalogo).getAllByRole('listitem')).toHaveLength(30)
+      expect(within(catalogo).getAllByRole('listitem')).toHaveLength(29)
     })
 
     it('con Alt pulsado también la quita: Alt solo duplica al soltar en un día', async () => {

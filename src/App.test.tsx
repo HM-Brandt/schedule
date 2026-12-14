@@ -267,14 +267,13 @@ describe('App', () => {
       expect(horas).toEqual(['07:00', '08:00', '09:00'])
     })
 
-    it('la misma hora se ordena por orden de creación', async () => {
+    it('el mismo trabajo y la misma hora se ordenan por orden de creación', async () => {
       const pintar = semilla.jobs[6]
-      const jardin = semilla.jobs[13]
       server.use(
         http.get('/v2/job-management/schedules', () =>
           HttpResponse.json([
-            { jobSchedulesId: 9, jobsId: jardin.jobsId, date: '2026-11-02', startTime: '07:00', employeesIds: [] },
-            { jobSchedulesId: 4, jobsId: pintar.jobsId, date: '2026-11-02', startTime: '07:00', employeesIds: [] },
+            { jobSchedulesId: 9, jobsId: pintar.jobsId, date: '2026-11-02', startTime: '07:00', employeesIds: [5] },
+            { jobSchedulesId: 4, jobsId: pintar.jobsId, date: '2026-11-02', startTime: '07:00', employeesIds: [3] },
           ]),
         ),
       )
@@ -282,8 +281,27 @@ describe('App', () => {
 
       await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(2))
       const [primera, segunda] = tarjetasDelDia('Mon')
-      expect(primera).toHaveTextContent('J-1024')
-      expect(segunda).toHaveTextContent('J-1031')
+      expect(within(primera).getByTitle('Ana López')).toBeInTheDocument()
+      expect(within(segunda).getByTitle('Luis Martínez')).toBeInTheDocument()
+    })
+
+    it('el número de trabajo manda sobre la hora: J-1031 a las 09:00 va antes que J-1024 a las 07:00', async () => {
+      const pintar = semilla.jobs[6]
+      const jardin = semilla.jobs[13]
+      server.use(
+        http.get('/v2/job-management/schedules', () =>
+          HttpResponse.json([
+            { jobSchedulesId: 4, jobsId: pintar.jobsId, date: '2026-11-02', startTime: '07:00', employeesIds: [] },
+            { jobSchedulesId: 9, jobsId: jardin.jobsId, date: '2026-11-02', startTime: '09:00', employeesIds: [] },
+          ]),
+        ),
+      )
+      renderApp()
+
+      await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(2))
+      const [primera, segunda] = tarjetasDelDia('Mon')
+      expect(primera).toHaveTextContent('J-1031')
+      expect(segunda).toHaveTextContent('J-1024')
     })
 
     it('la tarjeta del lunes a las 07:00 muestra las iniciales de Ana y Luis con su nombre completo', async () => {
@@ -398,7 +416,7 @@ describe('App', () => {
       renderApp()
 
       expect(screen.getByRole('heading', { level: 2, name: 'Jobs' })).toBeInTheDocument()
-      await waitFor(() => expect(within(listaDelCatalogo()).getAllByRole('listitem')).toHaveLength(30))
+      await waitFor(() => expect(within(listaDelCatalogo()).getAllByRole('listitem')).toHaveLength(29))
     })
 
     it('un trabajo programado en la semana sigue en el catálogo', async () => {

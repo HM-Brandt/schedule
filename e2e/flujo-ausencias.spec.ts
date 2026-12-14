@@ -510,7 +510,7 @@ test.describe('teléfono, 390 px', () => {
     await enLaTira(page, 'Mon').click()
     await expect(tarjetas).toHaveCount(2)
 
-    // 4. Programar copias en el lunes (con "Duplicate" del detalle) hasta que su zona "Absences"
+    // 4. Programar copias en el lunes (con Alt+arrastre) hasta que su zona "Absences"
     // quede fuera de la vista al desplazarse al final de la página.
     let copias = 0
     const zonaFueraDeLaVista = async () => {
@@ -520,10 +520,7 @@ test.describe('teléfono, 390 px', () => {
     while (!(await zonaFueraDeLaVista())) {
       expect(copias).toBeLessThan(12)
       await page.evaluate(() => window.scrollTo(0, 0))
-      const detalleCopia = await abrirDetalle(page, tarjetas.first(), 'J-1024 Pintar oficina')
-      await detalleCopia.getByRole('button', { name: 'Duplicate' }).click()
-      await detalleCopia.getByRole('button', { name: 'Close' }).click()
-      await expect(detalleCopia).toHaveCount(0)
+      await arrastrar(page, tarjetas.first(), enLaTira(page, 'Mon'), { alt: true })
       copias++
       await expect(tarjetas).toHaveCount(2 + copias)
       await esperarConfirmadas(page)

@@ -220,13 +220,24 @@ test.describe('tablet vertical, 800 px', () => {
       expect(caja.y).toBeGreaterThanOrEqual(fila.y)
       expect(caja.y + caja.height).toBeLessThanOrEqual(fila.y + fila.height)
     }
-    const lineas = [...new Set(cajas.map((caja) => Math.round(caja.y)))]
+    // Las líneas se agrupan por solapamiento vertical: una tarjeta recién creada puede estar aún en
+    // una transición y tener una `y` con decimales distinta de la de su línea.
+    const lineas: (typeof cajas)[] = []
+    for (const caja of cajas) {
+      const actual = lineas.at(-1)
+      const bajoActual = actual ? Math.max(...actual.map((c) => c.y + c.height)) : 0
+      if (actual && caja.y < bajoActual - 2) actual.push(caja)
+      else lineas.push([caja])
+    }
     expect(lineas.length).toBeGreaterThanOrEqual(2)
-    const primeraLinea = cajas.filter((caja) => Math.round(caja.y) === lineas[0])
+    const primeraLinea = lineas[0]
     expect(primeraLinea.length).toBeGreaterThanOrEqual(2)
-    const ultimaDeLaPrimera = cajas[primeraLinea.length - 1]
-    const primeraDeLaSegunda = cajas[primeraLinea.length]
-    expect(primeraDeLaSegunda.y).toBeGreaterThanOrEqual(ultimaDeLaPrimera.y + ultimaDeLaPrimera.height)
+    // La segunda línea empieza por debajo del borde inferior más bajo de la primera y, a la
+    // izquierda de la última tarjeta de la primera.
+    const bordeInferior = Math.max(...primeraLinea.map((caja) => caja.y + caja.height))
+    const primeraDeLaSegunda = lineas[1][0]
+    const ultimaDeLaPrimera = primeraLinea.at(-1)!
+    expect(primeraDeLaSegunda.y).toBeGreaterThanOrEqual(bordeInferior - 2)
     expect(primeraDeLaSegunda.x).toBeLessThan(ultimaDeLaPrimera.x)
     // El martes sigue debajo del lunes y no hay desplazamiento horizontal.
     expect((await medir(dia(page, 'Tue'))).y).toBeGreaterThanOrEqual(fila.y + fila.height)

@@ -68,16 +68,13 @@ test('abrir el detalle, ver sus acciones, escribir un comentario y cerrarlo con 
   const detalle = page.getByRole('dialog', { name: 'J-1024 Pintar oficina' })
   await expect(detalle).toBeVisible()
 
-  // "Duplicate" y "Remove" del mismo ancho en una fila; "Close" debajo, con el ancho de ambos.
-  const duplicar = await medir(detalle.getByRole('button', { name: 'Duplicate', exact: true }))
+  // "Remove" y "Close" del mismo ancho en una sola fila, "Close" a la derecha.
+  await expect(detalle.getByRole('button', { name: 'Duplicate' })).toHaveCount(0)
   const quitar = await medir(detalle.getByRole('button', { name: 'Remove', exact: true }))
   const cerrar = await medir(detalle.getByRole('button', { name: 'Close', exact: true }))
-  expect(Math.abs(duplicar.width - quitar.width)).toBeLessThanOrEqual(1)
-  expect(Math.abs(duplicar.y - quitar.y)).toBeLessThanOrEqual(1)
-  expect(quitar.x).toBeGreaterThan(duplicar.x + duplicar.width - 1)
-  expect(cerrar.y).toBeGreaterThanOrEqual(duplicar.y + duplicar.height)
-  expect(Math.abs(cerrar.x - duplicar.x)).toBeLessThanOrEqual(1)
-  expect(Math.abs(cerrar.x + cerrar.width - (quitar.x + quitar.width))).toBeLessThanOrEqual(1)
+  expect(Math.abs(quitar.width - cerrar.width)).toBeLessThanOrEqual(1)
+  expect(Math.abs(quitar.y - cerrar.y)).toBeLessThanOrEqual(1)
+  expect(cerrar.x).toBeGreaterThan(quitar.x + quitar.width - 1)
 
   // Escribe en "Comment" y, sin salir antes del campo, hace click en el miércoles vacío.
   await detalle.getByLabel('Comment').fill('Llevar andamio')

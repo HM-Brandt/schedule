@@ -1,10 +1,10 @@
 import { format } from 'date-fns'
-import { ArrowRightLeft, Copy, MapPin, Trash2, X } from 'lucide-react'
+import { ArrowRightLeft, MapPin, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { Absence, Employee, IsoDate, Schedule } from '../../api/types'
 import { parseIsoDate } from '../../lib/dates'
 import { employeeHue, jobHue } from '../../lib/colors'
-import { fullName, initials } from '../../lib/employees'
+import { formatHours, fullName, initials } from '../../lib/employees'
 import { absenceLookup, absentEmployees } from '../../lib/selectors'
 import { useScheduleActions } from '../../undo/useScheduleActions'
 import styles from './ScheduleDetail.module.css'
@@ -17,6 +17,7 @@ export function ScheduleDetail({
   absences,
   days,
   employeesById,
+  hours,
   onClose,
 }: {
   scheduleId: number
@@ -24,6 +25,7 @@ export function ScheduleDetail({
   absences: Absence[]
   days: IsoDate[]
   employeesById: Map<number, Employee>
+  hours: Map<number, number> | undefined
   onClose: () => void
 }) {
   const actions = useScheduleActions(schedules, absences)
@@ -102,11 +104,15 @@ export function ScheduleDetail({
             >
               {initials(employee)}
             </span>
-            {employee.status === 'Terminated' ? `${fullName(employee)} (inactive)` : fullName(employee)}
+            <span className={styles.employeeName}>
+              {employee.status === 'Terminated' ? `${fullName(employee)} (inactive)` : fullName(employee)}
+              {hours && ` · ${formatHours(hours.get(employee.employeesId) ?? 0)}`}
+            </span>
             <button
               type="button"
               className={styles.button}
               aria-label={`Remove ${fullName(employee)}`}
+              title={`Remove ${fullName(employee)}`}
               onClick={() =>
                 actions.setEmployees(
                   schedule,
@@ -115,7 +121,6 @@ export function ScheduleDetail({
               }
             >
               <Trash2 />
-              Remove
             </button>
           </li>
         ))}
@@ -139,10 +144,6 @@ export function ScheduleDetail({
         </select>
       </label>
       <div className={styles.actions}>
-        <button type="button" className={styles.button} onClick={() => actions.duplicate(schedule, schedule.date)}>
-          <Copy />
-          Duplicate
-        </button>
         <button
           type="button"
           className={`${styles.button} ${styles.danger}`}

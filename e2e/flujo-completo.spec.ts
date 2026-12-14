@@ -302,7 +302,7 @@ test.describe('teléfono, 390 px', () => {
   /** Botón "Jobs" de la barra inferior; los días de la tira también contienen "jobs" en su nombre. */
   const botonJobs = (page: Page) => page.getByRole('button', { name: 'Jobs', exact: true })
 
-  test('recorrido completo con la tira de días, los paneles inferiores, "Assign employees" y el detalle ("Move to…" y "Duplicate")', async ({
+  test('recorrido completo con la tira de días, los paneles inferiores, "Assign employees" y el detalle ("Move to…")', async ({
     page,
   }) => {
     await abrir(page, 1)
@@ -372,20 +372,6 @@ test.describe('teléfono, 390 px', () => {
     await comprobarTarjeta(tarjetas, '07:00', ['AL'])
     await expect(tarjetas.getByTitle('Ana López')).toBeVisible()
 
-    // 5. Duplicarla con "Duplicate" del detalle: el viernes tiene una segunda a las 08:00 con Ana.
-    const detalleDuplicar = await abrirDetalle(page, tarjetas)
-    await detalleDuplicar.getByRole('button', { name: 'Duplicate' }).click()
-    await expect(aviso(page, 'Job duplicated')).toBeVisible()
-    await detalleDuplicar.getByRole('button', { name: 'Close' }).click()
-    await expect(detalleDuplicar).toHaveCount(0)
-    await expect(tarjetas).toHaveCount(2)
-    await expect(tarjetas.nth(0)).toContainText('07:00')
-    await expect(tarjetas.nth(1)).toContainText('08:00')
-    await expect(iniciales(tarjetas.nth(0))).toHaveText(['AL'])
-    await expect(iniciales(tarjetas.nth(1))).toHaveText(['AL'])
-    await expect(enLaTira(page, 'Fri').getByLabel('2 jobs')).toBeVisible()
-    await esperarConfirmada(tarjetas.nth(1))
-
     // 6. Quitar la del miércoles desde su detalle.
     await enLaTira(page, 'Wed').click()
     await comprobarTarjeta(tarjetas, '08:00', [])
@@ -413,14 +399,13 @@ test.describe('teléfono, 390 px', () => {
     await page.getByRole('button', { name: 'Previous week' }).click()
     await expect(rango(page)).toHaveText('Nov 1 - 7, 2026')
     await expect(enLaTira(page, 'Wed').getByLabel('1 job')).toBeVisible()
-    await expect(enLaTira(page, 'Fri').getByLabel('2 jobs')).toBeVisible()
+    await expect(enLaTira(page, 'Fri').getByLabel('1 job')).toBeVisible()
     await enLaTira(page, 'Wed').click()
     await comprobarTarjeta(tarjetas, '08:00', [])
     await enLaTira(page, 'Fri').click()
-    await expect(tarjetas).toHaveCount(2)
+    await expect(tarjetas).toHaveCount(1)
     await expect(iniciales(tarjetas.nth(0))).toHaveText(['AL'])
-    await expect(iniciales(tarjetas.nth(1))).toHaveText(['AL'])
     await abrirPanelJobs()
-    await comprobarContador(jardin, 'x3')
+    await comprobarContador(jardin, 'x2')
   })
 })

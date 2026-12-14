@@ -37,3 +37,27 @@ test('el lunes muestra J-1024 con sus empleados, el catálogo lo marca "x2" y la
   await expect(catalogo.getByRole('listitem')).toContainText('J-1024')
   await expect(catalogo.getByRole('listitem')).toContainText('Pintar oficina')
 })
+
+// Cambio `copy-schedules-and-filters`, fase 1: el catálogo oculta los trabajos terminados.
+// La semilla tiene un trabajo "Done": "J-1047 Revisar ascensor".
+test('el catálogo oculta el trabajo terminado J-1047 y al marcar "Show done" aparece', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 3, 10, 0))
+  await page.goto('/')
+
+  const catalogo = page.getByRole('heading', { name: 'Jobs' }).locator('xpath=..').getByRole('list')
+  const casilla = page.getByRole('checkbox', { name: 'Show done' })
+  await expect(catalogo.getByRole('listitem')).toHaveCount(29)
+  await expect(casilla).not.toBeChecked()
+  await expect(catalogo.getByRole('listitem').filter({ hasText: 'J-1047' })).toHaveCount(0)
+
+  await casilla.check()
+
+  await expect(catalogo.getByRole('listitem')).toHaveCount(30)
+  await expect(catalogo.getByRole('listitem').first()).toContainText('J-1047')
+  await expect(catalogo.getByRole('listitem').first()).toContainText('Revisar ascensor')
+
+  await casilla.uncheck()
+
+  await expect(catalogo.getByRole('listitem')).toHaveCount(29)
+  await expect(catalogo.getByRole('listitem').filter({ hasText: 'J-1047' })).toHaveCount(0)
+})

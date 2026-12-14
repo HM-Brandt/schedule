@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: {
     // `--strictPort` hace que Vite falle si el puerto está ocupado en vez de elegir otro.
-    command: `npm run dev -- --port ${PUERTO} --strictPort`,
+    command: `npm run dev -- --port ${PUERTO} --strictPort --base /`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     // Se suma a `process.env`: la app usa los mocks de MSW en lugar de la API real.

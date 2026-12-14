@@ -20,9 +20,7 @@ export function readConfig(env: {
   const mockDelay = Number.parseInt(env.VITE_MOCK_DELAY ?? "", 10);
   return {
     useMocks: env.VITE_USE_MOCKS === "true",
-    apiUrl: "https://api-gateway-px44.onrender.com/api"
-      .trim()
-      .replace(/\/+$/, ""),
+    apiUrl: (env.VITE_API_URL ?? "").trim().replace(/\/+$/, ""),
     mockDelay: Number.isNaN(mockDelay) ? 300 : mockDelay,
   };
 }
