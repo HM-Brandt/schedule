@@ -2,6 +2,7 @@
   "name": "specs",
   "private": true,
   "version": "0.0.0",
+  "homepage": "https://ckarlosdev.github.io/jobs-schedule/",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:tz": "cross-env TZ=Pacific/Honolulu vitest run src/lib/dates.test.ts && cross-env TZ=Pacific/Kiritimati vitest run src/lib/dates.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "predeploy": "pnpm run build",
+    "deploy": "gh-pages -d dist && gh-pages -d dist -r git@github-ckarlos-dev:ckarlosdev/jobs-schedule.git"
   },
   "dependencies": {
     "@dnd-kit/react": "0.5.3",
@@ -33,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "cross-env": "^10.1.0",
+    "gh-pages": "^6.3.0",
     "jsdom": "^29.1.1",
     "msw": "~3.0.3",
     "oxlint": "^1.89.0",
