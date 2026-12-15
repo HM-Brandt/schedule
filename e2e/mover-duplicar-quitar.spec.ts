@@ -1,4 +1,4 @@
-// Tareas 6.3, 6.4 y 6.5 de `schedule-assign`: camino feliz de mover, duplicar con Alt y
+// Tareas 6.3, 6.4 y 6.5 de `schedule-assign`: camino feliz de mover, copiar con Alt y
 // quitar una tarjeta arrastrándola, y de los resaltados de destino válido, con los datos de
 // prueba de MSW (`VITE_USE_MOCKS=true`).
 //
@@ -130,7 +130,7 @@ test('mover "J-1024 Pintar oficina" (07:00) al martes, que ya lo tiene a las 07:
   await expect(lunes).toHaveCount(1)
 })
 
-test('arrastrar con Alt "J-1024 Pintar oficina" (con Ana) del lunes al viernes la duplica', async ({ page }) => {
+test('arrastrar con Alt "J-1024 Pintar oficina" (con Ana) del lunes al viernes la copia', async ({ page }) => {
   const lunes = dia(page, 'Mon').getByRole('article')
   const viernes = dia(page, 'Fri').getByRole('article')
   await expect(viernes).toHaveCount(0)
@@ -142,7 +142,7 @@ test('arrastrar con Alt "J-1024 Pintar oficina" (con Ana) del lunes al viernes l
   await expect(viernes).toHaveCount(1)
   await expect(viernes).toContainText('J-1024')
   await expect(viernes).toContainText('Pintar oficina')
-  await expect(viernes).toContainText('07:00')
+  await expect(viernes).toContainText('08:00')
   await expect(iniciales(viernes)).toHaveText(['AL'])
   await expect(viernes.getByTitle('Ana López')).toBeVisible()
 

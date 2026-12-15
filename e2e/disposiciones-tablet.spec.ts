@@ -245,6 +245,40 @@ test.describe('tablet vertical, 800 px', () => {
   })
 })
 
+test.describe('encabezado del día, tablet vertical, 800 px', () => {
+  test.use({ viewport: { width: 800, height: 1100 } })
+
+  test('en el lunes con programaciones, el nombre del día, "Copy day" y "Published" no se solapan y quedan dentro de la columna del encabezado', async ({
+    page,
+  }) => {
+    await abrir(page, 4)
+    const lunes = dia(page, 'Mon')
+    const nombre = lunes.getByText('Mon', { exact: true })
+    const copiar = lunes.getByRole('button', { name: 'Copy day' })
+    const publicado = lunes.getByRole('checkbox', { name: 'Published' }).locator('xpath=..')
+    const zonaAusencias = lunes.getByText('Absences', { exact: true }).locator('xpath=..')
+    await expect(copiar).toBeVisible()
+    await expect(publicado).toBeVisible()
+
+    const cajas = {
+      nombre: await medir(nombre),
+      copiar: await medir(copiar),
+      publicado: await medir(publicado),
+    }
+    const ausencias = await medir(zonaAusencias)
+
+    const solapan = (a: typeof ausencias, b: typeof ausencias) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    expect(solapan(cajas.nombre, cajas.copiar), 'nombre y "Copy day"').toBe(false)
+    expect(solapan(cajas.nombre, cajas.publicado), 'nombre y "Published"').toBe(false)
+    expect(solapan(cajas.copiar, cajas.publicado), '"Copy day" y "Published"').toBe(false)
+
+    for (const [clave, caja] of Object.entries(cajas)) {
+      expect(caja.x + caja.width, `borde derecho de ${clave}`).toBeLessThanOrEqual(ausencias.x)
+    }
+  })
+})
+
 test.describe('escenario "Recuadros dentro del panel"', () => {
   test.describe('escritorio, 1280 px', () => {
     test.use({ viewport: { width: 1280, height: 800 } })

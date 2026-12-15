@@ -37,9 +37,9 @@
 
 ## 6. Integración
 
-- [ ] 6.1 Recorrer con datos de prueba a 1280, 800 y 390 px los flujos de copiar un job, copiar un día a otra semana y deshacer, los dos filtros, las horas del detalle y publicar, y verificar que se cumplen los escenarios de `specs/`
-- [ ] 6.2 Actualizar los tests e2e afectados por "Duplicate" y por el orden del día, y añadir e2e del camino feliz de copiar un job, copiar un día y deshacer, "Show done", el filtro por día y publicar un día; verificar que `npx playwright test` pasa
-- [ ] 6.3 Ejecutar `npm test`, `npm run test:tz`, `tsc --noEmit` y `npm run build` y verificar que terminan sin errores
+- [x] 6.1 Recorrer con datos de prueba a 1280, 800 y 390 px los flujos de copiar un job, copiar un día a otra semana y deshacer, los dos filtros, las horas del detalle y publicar, y verificar que se cumplen los escenarios de `specs/`
+- [x] 6.2 Actualizar los tests e2e afectados por "Duplicate" y por el orden del día, y añadir e2e del camino feliz de copiar un job, copiar un día y deshacer, "Show done", el filtro por día y publicar un día; verificar que `npx playwright test` pasa
+- [x] 6.3 Ejecutar `npm test`, `npm run test:tz`, `tsc --noEmit` y `npm run build` y verificar que terminan sin errores
 
 ## Workflow follow-up
 

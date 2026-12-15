@@ -93,7 +93,8 @@ test.describe('escritorio, 1280 px', () => {
     await expect(page.getByRole('searchbox', { name: 'Search jobs' })).toBeInViewport()
     await expect(page.getByRole('heading', { name: 'Employees' })).toBeInViewport()
     await expect(page.getByText('Ana López', { exact: true })).toBeInViewport()
-    await expect(page.locator('button[aria-pressed]')).toHaveCount(0)
+    // Sin tira de días del teléfono; los botones del filtro de empleados ("N unassigned") no cuentan.
+    await expect(page.locator('button[aria-pressed]:not([aria-label$="unassigned"])')).toHaveCount(0)
   })
 })
 

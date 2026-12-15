@@ -46,3 +46,13 @@
 .draft .number {
   opacity: 0.5;
 }
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .copy {
+    position: static;
+  }
+
+  .published {
+    flex-direction: column;
+  }
+}
