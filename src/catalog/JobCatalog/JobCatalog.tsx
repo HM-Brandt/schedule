@@ -10,8 +10,9 @@ import styles from './JobCatalog.module.css'
 
 export function JobCatalog({ counts }: { counts: Map<number, number> }) {
   const [search, setSearch] = useState('')
+  const [showDone, setShowDone] = useState(false)
   const jobs = useJobs()
-  const visible = useMemo(() => filterJobs(jobs.data ?? [], search), [jobs.data, search])
+  const visible = useMemo(() => filterJobs(jobs.data ?? [], search, showDone), [jobs.data, search, showDone])
   const { ref, isDropTarget } = useDroppable({ id: 'catalog', type: 'catalog', accept: ACCEPTS.catalog, data: { kind: 'catalog' } })
   const accepting = useAcceptsDrag('catalog')
 
@@ -32,6 +33,10 @@ export function JobCatalog({ counts }: { counts: Map<number, number> }) {
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
+      <label className={styles.showDone}>
+        <input type="checkbox" checked={showDone} onChange={(event) => setShowDone(event.target.checked)} />
+        Show done
+      </label>
       {jobs.error && (
         <p role="alert" className={styles.error}>
           Couldn't load jobs. {jobs.error.message}

@@ -182,6 +182,19 @@ describe('createSeed', () => {
     }
   })
 
+  it('publica un día de la semana de today: el lunes 2026-11-02, a las 16:05 UTC, por "Demo User"', () => {
+    const { publishedDays } = createSeed(HOY)
+
+    expect(publishedDays).toEqual([{ date: '2026-11-02', publishedAt: '2026-11-02T16:05:00Z', publishedBy: 'Demo User' }])
+    expect(publishedDays[0].date >= DESDE && publishedDays[0].date <= HASTA).toBe(true)
+  })
+
+  it('el día publicado se mueve con la semana de today', () => {
+    const { publishedDays } = createSeed(new Date(2026, 10, 14))
+
+    expect(publishedDays).toEqual([{ date: '2026-11-09', publishedAt: '2026-11-09T16:05:00Z', publishedBy: 'Demo User' }])
+  })
+
   it('no hay dos ausencias del mismo empleado el mismo día', () => {
     const { absences } = createSeed(HOY)
     const claves = absences.map((ausencia) => `${ausencia.employeesId}|${ausencia.date}`)

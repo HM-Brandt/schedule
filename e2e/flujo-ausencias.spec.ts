@@ -10,7 +10,7 @@
 // - Desasignación y recuadros: "Ana en dos trabajos el lunes", "Marcar actualiza los recuadros".
 // - Bloqueos: "Arrastrar a una ausente a una tarjeta de su día", "Otro día sí se puede",
 //   "Aviso en la zona con la zona fuera de la vista", "Mover con Ana ausente el martes",
-//   "Duplicar con Luis ausente el viernes", "Arrastrar a Ana, ausente el miércoles" y "Ana enferma el lunes".
+//   "Copiar con Luis ausente el viernes", "Arrastrar a Ana, ausente el miércoles" y "Ana enferma el lunes".
 // - Quitar y deshacer: "Arrastrar fuera", "Deshacer una ausencia marcada", "Deshacer una ausencia quitada".
 //
 // El reloj del navegador se fija en el martes 2026-11-03 a las 10:00 antes de abrir la app.
@@ -158,7 +158,7 @@ async function abrirDetalle(page: Page, tarjeta: Locator, nombre: string) {
 test.describe('escritorio, 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('recorrido completo: marcar, cancelar, duplicar y mover con ausentes, bloquear asignaciones, quitar la ausencia y deshacer', async ({
+  test('recorrido completo: marcar, cancelar, copiar y mover con ausentes, bloquear asignaciones, quitar la ausencia y deshacer', async ({
     page,
   }) => {
     await abrir(page, 4)
@@ -202,13 +202,13 @@ test.describe('escritorio, 1280 px', () => {
     await expect(ausenciaDeLuis).toHaveAttribute('title', 'Gripe')
     await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
 
-    // 3. Duplicar con Alt "J-1024" de las 07:00 (Ana y Luis) al viernes: la copia solo lleva a Ana.
+    // 3. Copiar con Alt "J-1024" de las 07:00 (Ana y Luis) al viernes: la copia solo lleva a Ana.
     await arrastrar(page, deLasSiete, dia(page, 'Fri'), { alt: true })
     await expect(viernes).toHaveCount(1)
     await expect(viernes).toContainText('J-1024')
     await expect(iniciales(viernes)).toHaveText(['AL'])
     await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(aviso(page, 'Job duplicated')).toBeVisible()
+    await expect(aviso(page, 'Job copied')).toBeVisible()
     await esperarConfirmadas(page)
 
     // 4. Mover la original al viernes: Luis está ausente, así que se queda en el lunes con un error
@@ -337,7 +337,7 @@ test.describe('escritorio, 1280 px', () => {
 test.describe('tablet, 800 px', () => {
   test.use({ viewport: { width: 800, height: 1100 } })
 
-  test('recorrido con el cajón "Employees": marcar, bloquear la asignación, duplicar y mover con ausentes, quitar la ausencia y deshacer', async ({
+  test('recorrido con el cajón "Employees": marcar, bloquear la asignación, copiar y mover con ausentes, quitar la ausencia y deshacer', async ({
     page,
   }) => {
     await abrir(page, 4)
@@ -352,9 +352,16 @@ test.describe('tablet, 800 px', () => {
       await expect(cajon).toBeInViewport()
     }
 
+    // A 800 px los días van apilados y cada encabezado es más alto: la tarjeta del lunes y el
+    // viernes no caben a la vez en 1100 px. Se desplaza la página para que se vean los dos.
+    const verLunesYViernes = () => page.evaluate(() => window.scrollTo(0, 250))
+    const volverArriba = () => page.evaluate(() => window.scrollTo(0, 0))
+
     // 1. Luis, desde su tarjeta (no está en el panel: es "Office"), al "Absences" del viernes, con
     // "Off" por defecto.
+    await verLunesYViernes()
     await arrastrar(page, deLasSiete.getByTitle('Luis Martínez'), zona(page, 'Fri'))
+    await volverArriba()
     await expect(dialogoDeAusencia(page)).toContainText('Luis Martínez · Fri, Nov 6')
     await expect(dialogoDeAusencia(page).getByRole('radio', { name: 'Off' })).toBeChecked()
     await guardarAusencia(page, 'Off')
@@ -362,8 +369,10 @@ test.describe('tablet, 800 px', () => {
     await expect(zona(page, 'Fri')).toContainText('Off')
     await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
 
-    // 2. Duplicar con Alt la de las 07:00 (Ana y Luis) al viernes: la copia solo lleva a Ana.
+    // 2. Copiar con Alt la de las 07:00 (Ana y Luis) al viernes: la copia solo lleva a Ana.
+    await verLunesYViernes()
     await arrastrar(page, deLasSiete, dia(page, 'Fri'), { alt: true })
+    await volverArriba()
     await expect(viernes).toHaveCount(1)
     await expect(iniciales(viernes)).toHaveText(['AL'])
     await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
@@ -510,7 +519,7 @@ test.describe('teléfono, 390 px', () => {
     await enLaTira(page, 'Mon').click()
     await expect(tarjetas).toHaveCount(2)
 
-    // 4. Programar copias en el lunes (con "Duplicate" del detalle) hasta que su zona "Absences"
+    // 4. Programar copias en el lunes (con Alt+arrastre) hasta que su zona "Absences"
     // quede fuera de la vista al desplazarse al final de la página.
     let copias = 0
     const zonaFueraDeLaVista = async () => {
@@ -520,10 +529,7 @@ test.describe('teléfono, 390 px', () => {
     while (!(await zonaFueraDeLaVista())) {
       expect(copias).toBeLessThan(12)
       await page.evaluate(() => window.scrollTo(0, 0))
-      const detalleCopia = await abrirDetalle(page, tarjetas.first(), 'J-1024 Pintar oficina')
-      await detalleCopia.getByRole('button', { name: 'Duplicate' }).click()
-      await detalleCopia.getByRole('button', { name: 'Close' }).click()
-      await expect(detalleCopia).toHaveCount(0)
+      await arrastrar(page, tarjetas.first(), enLaTira(page, 'Mon'), { alt: true })
       copias++
       await expect(tarjetas).toHaveCount(2 + copias)
       await esperarConfirmadas(page)

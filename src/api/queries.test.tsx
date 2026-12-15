@@ -17,7 +17,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createHandlers } from '../mocks/handlers'
 import { createSeed } from '../mocks/seed'
 import { useAuthStore } from '../stores/authStore'
-import { queryKeys, useEmployees, useHoursSummary, useJobs, useMe, useWeekAbsences, useWeekSchedules } from './queries'
+import {
+  queryKeys,
+  useEmployees,
+  useHoursSummary,
+  useJobs,
+  useMe,
+  usePublishedDays,
+  useWeekAbsences,
+  useWeekSchedules,
+} from './queries'
 import { createQueryClient } from './queryClient'
 import type { Schedule } from './types'
 
@@ -291,6 +300,55 @@ describe('useWeekAbsences', () => {
       { from: '2026-11-08', to: '2026-11-14' },
     ])
     expect(client.getQueryData(['absences', '2026-11-01', '2026-11-07'])).toHaveLength(1)
+  })
+})
+
+describe('usePublishedDays (tarea 5.4 de `copy-schedules-and-filters`)', () => {
+  it('la clave de una semana es ["publishedDays", from, to]', () => {
+    expect(queryKeys.publishedDays('2026-11-01', '2026-11-07')).toEqual(['publishedDays', '2026-11-01', '2026-11-07'])
+  })
+
+  it('pide GET /v2/job-management/published-days con from y to y devuelve los días publicados del rango', async () => {
+    const urls = capturarPeticiones('/v2/job-management/published-days')
+
+    const { result } = renderHook(() => usePublishedDays('2026-11-01', '2026-11-07'), { wrapper: envoltorio })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(urls).toHaveLength(1)
+    expect(parametros(urls[0])).toEqual({ from: '2026-11-01', to: '2026-11-07' })
+    expect(result.current.data).toEqual([
+      { date: '2026-11-02', publishedAt: '2026-11-02T16:05:00Z', publishedBy: 'Demo User' },
+    ])
+  })
+
+  it('al cambiar de semana pide el nuevo rango y devuelve sus datos', async () => {
+    const urls = capturarPeticiones('/v2/job-management/published-days')
+    const { result, rerender } = renderHook(({ from, to }) => usePublishedDays(from, to), {
+      wrapper: envoltorio,
+      initialProps: { from: '2026-11-01', to: '2026-11-07' },
+    })
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+
+    rerender({ from: '2026-11-08', to: '2026-11-14' })
+
+    await waitFor(() => expect(result.current.data).toEqual([]))
+    expect(urls.map(parametros)).toEqual([
+      { from: '2026-11-01', to: '2026-11-07' },
+      { from: '2026-11-08', to: '2026-11-14' },
+    ])
+    expect(client.getQueryData(['publishedDays', '2026-11-01', '2026-11-07'])).toHaveLength(1)
+  })
+
+  it('con un 500 la consulta termina en error con el mensaje del servidor', async () => {
+    server.use(
+      http.get('/v2/job-management/published-days', () => HttpResponse.json({ error: 'Fallo simulado' }, { status: 500 })),
+    )
+    client.setDefaultOptions({ queries: { retry: false } })
+
+    const { result } = renderHook(() => usePublishedDays('2026-11-01', '2026-11-07'), { wrapper: envoltorio })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error?.message).toBe('Fallo simulado')
   })
 })
 

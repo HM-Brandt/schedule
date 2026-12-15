@@ -1,6 +1,14 @@
 import { http, HttpResponse } from 'msw'
-import type { AbsenceType, CreateAbsenceBody, CreateScheduleBody, UpdateScheduleBody } from '../api/types'
+import type {
+  AbsenceType,
+  CopySchedulesBody,
+  CreateAbsenceBody,
+  CreateScheduleBody,
+  ScheduleResponse,
+  UpdateScheduleBody,
+} from '../api/types'
 import { parseIsoDate } from '../lib/dates'
+import { defaultStartTime } from '../lib/startTime'
 import type { createSeed } from './seed'
 
 const error = (status: number, message: string) => HttpResponse.json({ error: message }, { status })
@@ -18,6 +26,13 @@ const isTime = (value: unknown): value is string => /^([01]\d|2[0-3]):[0-5]\d$/.
 
 const normalizeComment = (value: string | null | undefined) => (value?.trim() ? value : null)
 
+const mockUser = {
+  email: 'demo@hmbrandt.com',
+  fullName: 'Demo User',
+  id: '1',
+  roles: [{ id: 1, name: 'Admin' }],
+}
+
 export function createHandlers(seed: ReturnType<typeof createSeed>) {
   const { employees, jobs } = seed
   let schedules = seed.schedules.map((schedule) => ({
@@ -27,6 +42,7 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
   let nextId = Math.max(0, ...schedules.map((schedule) => schedule.jobSchedulesId)) + 1
   let absences = seed.absences.map((absence) => ({ ...absence }))
   let nextAbsenceId = Math.max(0, ...absences.map((absence) => absence.employeeAbsencesId)) + 1
+  let publishedDays = seed.publishedDays.map((publishedDay) => ({ ...publishedDay }))
 
   const findSchedule = (id: string) =>
     schedules.find((schedule) => String(schedule.jobSchedulesId) === id)
@@ -57,14 +73,7 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
   }
 
   return [
-    http.get('*/auth/me', () =>
-      HttpResponse.json({
-        email: 'demo@hmbrandt.com',
-        fullName: 'Demo User',
-        id: '1',
-        roles: [{ id: 1, name: 'Admin' }],
-      }),
-    ),
+    http.get('*/auth/me', () => HttpResponse.json(mockUser)),
 
     http.post('*/auth/refresh', () =>
       HttpResponse.json({ token: 'mock-token', refreshToken: 'mock-refresh-token', userId: '1' }),
@@ -146,6 +155,43 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
       }
       schedules.push(schedule)
       return HttpResponse.json(schedule, { status: 201 })
+    }),
+
+    http.post('*/v2/job-management/schedules/copy', async ({ request }) => {
+      const body = (await request.json().catch(() => null)) as Partial<CopySchedulesBody> | null
+      if (!body || !Array.isArray(body.jobSchedulesIds) || body.jobSchedulesIds.length === 0) {
+        return error(422, 'El cuerpo de la petición no es válido')
+      }
+      if (!isDate(body.date)) return error(422, 'La fecha no es válida')
+      const date = body.date
+      const originals = []
+      for (const id of new Set(body.jobSchedulesIds)) {
+        const schedule = findSchedule(String(id))
+        if (!schedule) return error(422, `No existe la programación ${id}`)
+        originals.push(schedule)
+      }
+      originals.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.jobSchedulesId - b.jobSchedulesId)
+      const copies: ScheduleResponse[] = []
+      for (const original of originals) {
+        const job = jobs.find((candidate) => candidate.jobsId === original.jobsId)!
+        const scheduled = [...schedules, ...copies]
+          .filter((schedule) => schedule.jobsId === original.jobsId && schedule.date === date)
+          .map((schedule) => ({ ...schedule, job }))
+        copies.push({
+          jobSchedulesId: nextId++,
+          jobsId: original.jobsId,
+          date,
+          startTime: scheduled.length ? defaultStartTime(scheduled, original.jobsId, date) : original.startTime,
+          employeesIds: original.employeesIds.filter(
+            (id) =>
+              employees.find((employee) => employee.employeesId === id)?.status !== 'Terminated' &&
+              !absences.some((absence) => absence.employeesId === id && absence.date === date),
+          ),
+          scheduleComment: original.scheduleComment,
+        })
+      }
+      schedules.push(...copies)
+      return HttpResponse.json(copies, { status: 201 })
     }),
 
     http.patch('*/v2/job-management/schedules/:id', async ({ request, params }) => {
@@ -246,6 +292,40 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
       const absence = absences.find((candidate) => String(candidate.employeeAbsencesId) === params.id)
       if (!absence) return error(404, `No existe la ausencia ${params.id}`)
       absences = absences.filter((candidate) => candidate !== absence)
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.get('*/v2/job-management/published-days', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const from = params.get('from')
+      const to = params.get('to')
+      const failure = invalidRange(from, to)
+      if (failure) return failure
+      return HttpResponse.json(
+        publishedDays
+          .filter((publishedDay) => publishedDay.date >= from! && publishedDay.date <= to!)
+          .sort((a, b) => a.date.localeCompare(b.date)),
+      )
+    }),
+
+    http.put('*/v2/job-management/published-days/:date', ({ params }) => {
+      const date = params.date
+      if (!isDate(date)) return error(422, 'La fecha no es válida')
+      let publishedDay = publishedDays.find((candidate) => candidate.date === date)
+      if (!publishedDay) {
+        publishedDay = {
+          date,
+          publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          publishedBy: mockUser.fullName,
+        }
+        publishedDays.push(publishedDay)
+      }
+      return HttpResponse.json(publishedDay)
+    }),
+
+    http.delete('*/v2/job-management/published-days/:date', ({ params }) => {
+      if (!isDate(params.date)) return error(422, 'La fecha no es válida')
+      publishedDays = publishedDays.filter((candidate) => candidate.date !== params.date)
       return new HttpResponse(null, { status: 204 })
     }),
   ]

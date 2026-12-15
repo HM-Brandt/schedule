@@ -76,14 +76,23 @@ const encabezadosDeDia = () =>
   screen
     .queryAllByText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
     .filter((nombre) => !nombre.closest('button'))
-    .map((nombre) => (nombre.parentElement as HTMLElement).textContent?.replace(/^([A-Za-z]{3})(\d+)$/, '$1 $2'))
+    // El encabezado también lleva el checkbox "Published": se lee solo el nombre y el número del día.
+    .map((nombre) => `${nombre.textContent} ${nombre.nextElementSibling?.textContent}`)
 
 /**
  * Botones de los días de la tira: `<button>` con `aria-pressed`. Los chips de empleados también
  * tienen rol de botón y `aria-pressed` (los pone @dnd-kit), pero son `<span>`.
  */
 const diasDeLaTira = () =>
-  screen.queryAllByRole('button').filter((boton) => boton.tagName === 'BUTTON' && boton.hasAttribute('aria-pressed'))
+  screen
+    .queryAllByRole('button')
+    .filter(
+      (boton) =>
+        boton.tagName === 'BUTTON' &&
+        boton.hasAttribute('aria-pressed') &&
+        // Los recuadros del filtro por día del panel de empleados también llevan aria-pressed.
+        !/ unassigned$/.test(boton.getAttribute('aria-label') ?? ''),
+    )
 
 /** Botón de la tira del día con nombre abreviado `nombre` ("Thu"). */
 const diaDeLaTira = (nombre: string) =>
@@ -136,7 +145,7 @@ describe('App en tablet horizontal (1100 px)', () => {
 
     const cajon = screen.getByRole('dialog', { name: 'Jobs' })
     expect(cajon).toHaveClass(/left/)
-    await waitFor(() => expect(within(cajon).getAllByRole('listitem')).toHaveLength(30))
+    await waitFor(() => expect(within(cajon).getAllByRole('listitem')).toHaveLength(29))
   })
 })
 
@@ -166,7 +175,7 @@ describe('App en tablet vertical (800 px)', () => {
     const cajon = screen.getByRole('dialog', { name: 'Jobs' })
     expect(cajon).toHaveClass(/left/)
     expect(within(cajon).getByRole('searchbox', { name: 'Search jobs' })).toBeInTheDocument()
-    await waitFor(() => expect(within(cajon).getAllByRole('listitem')).toHaveLength(30))
+    await waitFor(() => expect(within(cajon).getAllByRole('listitem')).toHaveLength(29))
     expect(screen.getByRole('button', { name: 'Jobs' })).toHaveAttribute('aria-expanded', 'true')
   })
 
@@ -302,7 +311,7 @@ describe('App en teléfono (390 px)', () => {
 
     const panel = screen.getByRole('dialog', { name: 'Jobs' })
     expect(within(panel).getByRole('searchbox', { name: 'Search jobs' })).toBeInTheDocument()
-    await waitFor(() => expect(within(panel).getAllByRole('listitem')).toHaveLength(30))
+    await waitFor(() => expect(within(panel).getAllByRole('listitem')).toHaveLength(29))
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
 

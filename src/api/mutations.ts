@@ -1,8 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import type { MutationFunctionContext, QueryKey } from '@tanstack/react-query'
 import { toSchedule, unknownJob } from '../lib/schedules'
+import { useAuthStore } from '../stores/authStore'
 import { putAbsence, removeCachedAbsence } from './absenceCache'
 import { api } from './client'
+import { putPublishedDay, removeCachedPublishedDay } from './publishedDayCache'
 import {
   findCachedSchedule,
   nextTempId,
@@ -10,7 +12,7 @@ import {
   removeCachedSchedule,
   snapshotSchedules,
 } from './scheduleCache'
-import type { CreateAbsenceBody, IsoDate, Job, StartTime, UpdateScheduleBody } from './types'
+import type { CreateAbsenceBody, IsoDate, Job, Schedule, StartTime, UpdateScheduleBody } from './types'
 
 type Snapshot = { snapshot: [QueryKey, unknown][] }
 
@@ -59,6 +61,24 @@ export function useCreateSchedule() {
     },
     onSuccess: (schedule, _variables, result, context) => putSchedule(context.client, schedule, result.tempId),
     ...rollbackAndRefetch([['schedules']]),
+  })
+}
+
+export function useCopySchedules() {
+  return useMutation({
+    mutationFn: ({ schedules, date }: { schedules: Schedule[]; date: IsoDate }) =>
+      api
+        .copySchedules({ jobSchedulesIds: schedules.map((schedule) => schedule.jobSchedulesId), date })
+        .then((responses) =>
+          responses.map((response) =>
+            toSchedule(
+              response,
+              schedules.find((schedule) => schedule.job.jobsId === response.jobsId)?.job ?? unknownJob(response.jobsId),
+            ),
+          ),
+        ),
+    onSuccess: (copies, _variables, _result, context) => copies.forEach((copy) => putSchedule(context.client, copy)),
+    onSettled: (_data, _error, _variables, _result, context) => context.client.invalidateQueries({ queryKey: ['schedules'] }),
   })
 }
 
@@ -142,5 +162,34 @@ export function useDeleteAbsence() {
       return result
     },
     ...rollbackAndRefetch([['absences']]),
+  })
+}
+
+export function usePublishDay() {
+  return useMutation({
+    mutationFn: (date: IsoDate) => api.publishDay(date),
+    onMutate: async (date, context) => {
+      const result = await startOptimistic(context, [['publishedDays']])
+      putPublishedDay(context.client, {
+        date,
+        publishedAt: new Date().toISOString(),
+        publishedBy: useAuthStore.getState().user?.fullName ?? '',
+      })
+      return result
+    },
+    onSuccess: (day, _date, _result, context) => putPublishedDay(context.client, day),
+    ...rollbackAndRefetch([['publishedDays']]),
+  })
+}
+
+export function useUnpublishDay() {
+  return useMutation({
+    mutationFn: (date: IsoDate) => api.unpublishDay(date),
+    onMutate: async (date, context) => {
+      const result = await startOptimistic(context, [['publishedDays']])
+      removeCachedPublishedDay(context.client, date)
+      return result
+    },
+    ...rollbackAndRefetch([['publishedDays']]),
   })
 }

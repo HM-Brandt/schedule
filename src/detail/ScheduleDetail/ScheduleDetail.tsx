@@ -1,10 +1,10 @@
-import { format } from 'date-fns'
+import { addDays, format } from 'date-fns'
 import { ArrowRightLeft, Copy, MapPin, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Absence, Employee, IsoDate, Schedule } from '../../api/types'
-import { parseIsoDate } from '../../lib/dates'
+import { parseIsoDate, toIsoDate } from '../../lib/dates'
 import { employeeHue, jobHue } from '../../lib/colors'
-import { fullName, initials } from '../../lib/employees'
+import { formatHours, fullName, initials } from '../../lib/employees'
 import { absenceLookup, absentEmployees } from '../../lib/selectors'
 import { useScheduleActions } from '../../undo/useScheduleActions'
 import styles from './ScheduleDetail.module.css'
@@ -17,6 +17,7 @@ export function ScheduleDetail({
   absences,
   days,
   employeesById,
+  hours,
   onClose,
 }: {
   scheduleId: number
@@ -24,11 +25,13 @@ export function ScheduleDetail({
   absences: Absence[]
   days: IsoDate[]
   employeesById: Map<number, Employee>
+  hours: Map<number, number> | undefined
   onClose: () => void
 }) {
-  const actions = useScheduleActions(schedules, absences)
+  const actions = useScheduleActions(schedules)
   const lookup = useMemo(() => absenceLookup(absences), [absences])
   const panelRef = useRef<HTMLElement>(null)
+  const [copyDate, setCopyDate] = useState<{ id: number; date: IsoDate } | null>(null)
   const schedule = schedules.find((item) => item.jobSchedulesId === scheduleId)
 
   useEffect(() => {
@@ -45,6 +48,7 @@ export function ScheduleDetail({
 
   if (!schedule) return null
   const employees = schedule.employeesIds.flatMap((id) => employeesById.get(id) ?? [])
+  const copyTo = copyDate?.id === scheduleId ? copyDate.date : toIsoDate(addDays(parseIsoDate(schedule.date), 1))
   const saveTime = (value: string) => {
     if (value && value !== schedule.startTime) actions.setStartTime(schedule, value)
   }
@@ -102,11 +106,15 @@ export function ScheduleDetail({
             >
               {initials(employee)}
             </span>
-            {employee.status === 'Terminated' ? `${fullName(employee)} (inactive)` : fullName(employee)}
+            <span className={styles.employeeName}>
+              {employee.status === 'Terminated' ? `${fullName(employee)} (inactive)` : fullName(employee)}
+              {hours && ` · ${formatHours(hours.get(employee.employeesId) ?? 0)}`}
+            </span>
             <button
               type="button"
               className={styles.button}
               aria-label={`Remove ${fullName(employee)}`}
+              title={`Remove ${fullName(employee)}`}
               onClick={() =>
                 actions.setEmployees(
                   schedule,
@@ -115,7 +123,6 @@ export function ScheduleDetail({
               }
             >
               <Trash2 />
-              Remove
             </button>
           </li>
         ))}
@@ -138,11 +145,31 @@ export function ScheduleDetail({
           ))}
         </select>
       </label>
-      <div className={styles.actions}>
-        <button type="button" className={styles.button} onClick={() => actions.duplicate(schedule, schedule.date)}>
+      <div className={styles.field}>
+        <span className={styles.label}>
           <Copy />
-          Duplicate
-        </button>
+          Copy to…
+        </span>
+        <div className={styles.row}>
+          <input
+            className={styles.input}
+            type="date"
+            aria-label="Copy to"
+            value={copyTo}
+            onChange={(event) => setCopyDate({ id: scheduleId, date: event.target.value })}
+          />
+          <button
+            type="button"
+            className={styles.button}
+            disabled={!copyTo || actions.copying}
+            onClick={() => actions.copy([schedule], copyTo)}
+          >
+            <Copy />
+            Copy
+          </button>
+        </div>
+      </div>
+      <div className={styles.actions}>
         <button
           type="button"
           className={`${styles.button} ${styles.danger}`}

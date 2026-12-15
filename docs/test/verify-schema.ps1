@@ -11,10 +11,13 @@
      (`jobs_id INT` y `employees_id INT`, con signo).
   4. Guarda sus columnas (information_schema.COLUMNS) antes de aplicar el esquema.
   5. Ejecuta docs/schema.sql por stdin y falla si MySQL devuelve un error.
-  6. Comprueba que existen las tres tablas nuevas, que las columnas de `jobs` y
+  6. Comprueba que existen las cuatro tablas nuevas, que las columnas de `jobs` y
      `employees` no cambiaron (escenario "Instalación del esquema") y hace un
-     humo de las restricciones (PK compuesta, claves foráneas, ON DELETE CASCADE
-     y, en `employee_absences`, UNIQUE por empleado y día, FK y ENUM).
+     humo de las restricciones (PK compuesta, claves foráneas, ON DELETE CASCADE,
+     en `employee_absences` UNIQUE por empleado y día, FK y ENUM, y en
+     `published_days` la PK por fecha: un día válido, un día sin programaciones,
+     la segunda fila con la misma fecha rechazada con el error 1062 y ninguna
+     clave foránea).
   7. Muestra OK o FALLO por cada comprobación y sale con 1 si algo falla.
   8. Borra el contenedor siempre, también si algo falla.
 
@@ -218,15 +221,15 @@ CREATE TABLE employees (
   }
 
   # --- 6. Comprobaciones -------------------------------------------------------
-  # 6.1 Existen las tres tablas nuevas.
+  # 6.1 Existen las cuatro tablas nuevas.
   $tablas = Assert-MySql -Paso 'Buscar las tablas nuevas' -Sql @"
 SELECT TABLE_NAME FROM information_schema.TABLES
-WHERE TABLE_SCHEMA = '$BaseDatos' AND TABLE_NAME IN ('job_schedules', 'job_schedule_employees', 'employee_absences')
+WHERE TABLE_SCHEMA = '$BaseDatos' AND TABLE_NAME IN ('job_schedules', 'job_schedule_employees', 'employee_absences', 'published_days')
 ORDER BY TABLE_NAME;
 "@
   $listaTablas = @($tablas -split "`n" | Where-Object { $_ -ne '' })
-  Add-Resultado -Comprobacion 'Existen job_schedules, job_schedule_employees y employee_absences' `
-    -Ok (($listaTablas -join ',') -eq 'employee_absences,job_schedule_employees,job_schedules') `
+  Add-Resultado -Comprobacion 'Existen job_schedules, job_schedule_employees, employee_absences y published_days' `
+    -Ok (($listaTablas -join ',') -eq 'employee_absences,job_schedule_employees,job_schedules,published_days') `
     -Detalle "Encontradas: $($listaTablas -join ', ')"
 
   # 6.2 Las columnas de jobs y employees no cambiaron.
@@ -304,6 +307,36 @@ INSERT INTO job_schedule_employees (job_schedules_id, employees_id) VALUES (101,
   $tipoInvalido = Invoke-MySql -Sql "INSERT INTO employee_absences (employees_id, absence_date, absence_type) VALUES (3, '2026-11-05', 'Holiday');"
   Add-Resultado -Comprobacion 'Una ausencia con un absence_type fuera del ENUM falla (error 1265)' `
     -Ok ($tipoInvalido.Codigo -ne 0 -and $tipoInvalido.Salida -match 'ERROR 1265') -Detalle $tipoInvalido.Salida
+
+  # 6.5 Humo de published_days (grupo 5 de `copy-schedules-and-filters`).
+  $publicado = Invoke-MySql -Sql "INSERT INTO published_days (published_date, published_by) VALUES ('2026-11-02', 'Demo User');"
+  Add-Resultado -Comprobacion 'Se inserta un día publicado válido' `
+    -Ok ($publicado.Codigo -eq 0) -Detalle $publicado.Salida
+
+  # La fecha y quién publicó se guardan tal cual; published_at se rellena sola.
+  $guardado = Invoke-MySql -Sql "SELECT published_date, published_by, published_at IS NOT NULL FROM published_days WHERE published_date = '2026-11-02';"
+  Add-Resultado -Comprobacion 'El día publicado guarda la fecha 2026-11-02, "Demo User" y published_at' `
+    -Ok ($guardado.Codigo -eq 0 -and $guardado.Salida.Trim() -eq "2026-11-02`tDemo User`t1") -Detalle $guardado.Salida
+
+  # Dos filas con la misma fecha: la PK lo rechaza (error 1062).
+  $mismaFecha = Invoke-MySql -Sql "INSERT INTO published_days (published_date, published_by) VALUES ('2026-11-02', 'Otra Persona');"
+  Add-Resultado -Comprobacion 'Una segunda fila con la misma fecha falla por la PK (error 1062)' `
+    -Ok ($mismaFecha.Codigo -ne 0 -and $mismaFecha.Salida -match 'ERROR 1062') -Detalle $mismaFecha.Salida
+
+  # Un día sin programaciones se puede publicar: la tabla no tiene claves foráneas.
+  $sinProgramaciones = Invoke-MySql -Sql "SELECT COUNT(*) FROM job_schedules WHERE scheduled_date = '2026-11-04'; INSERT INTO published_days (published_date, published_by) VALUES ('2026-11-04', 'Demo User');"
+  Add-Resultado -Comprobacion 'Se inserta un día sin programaciones (el 2026-11-04 no tiene ninguna)' `
+    -Ok ($sinProgramaciones.Codigo -eq 0 -and $sinProgramaciones.Salida.Trim() -eq '0') -Detalle $sinProgramaciones.Salida
+
+  $clavesForaneas = Invoke-MySql -Sql "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = '$BaseDatos' AND TABLE_NAME = 'published_days' AND REFERENCED_TABLE_NAME IS NOT NULL;"
+  Add-Resultado -Comprobacion 'published_days no tiene claves foráneas' `
+    -Ok ($clavesForaneas.Codigo -eq 0 -and $clavesForaneas.Salida.Trim() -eq '0') -Detalle $clavesForaneas.Salida
+
+  # Las columnas de jobs y employees siguen igual tras todas las inserciones.
+  $columnasFinales = Assert-MySql -Sql $SqlColumnas -Paso 'Leer las columnas al final'
+  Add-Resultado -Comprobacion 'Las columnas de jobs y employees siguen idénticas tras crear published_days' `
+    -Ok ($columnasAntes -ceq $columnasFinales) `
+    -Detalle "Antes:`n$columnasAntes`nAl final:`n$columnasFinales"
 } catch {
   Add-Resultado -Comprobacion 'La verificación terminó sin errores inesperados' -Ok $false -Detalle "$_"
 } finally {

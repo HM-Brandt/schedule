@@ -5,7 +5,7 @@
 //
 // Cada test sigue el mismo orden: programar un trabajo (07:00 y contador "x1"), repetirlo el mismo
 // día (08:00 y "x2"), asignar un empleado, mover la programación a otro día conservando el empleado,
-// duplicar una programación, quitar otra, deshacer el quitar y cambiar de semana ida y vuelta.
+// copiar una programación, quitar otra, deshacer el quitar y cambiar de semana ida y vuelta.
 //
 // El reloj del navegador se fija en el martes 2026-11-03 a las 10:00 antes de abrir la app.
 // La semilla programa esa semana:
@@ -119,7 +119,7 @@ async function abrirDetalle(page: Page, tarjeta: Locator) {
 test.describe('escritorio, 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('recorrido completo: programar, repetir, asignar, mover, duplicar con Alt, quitar, deshacer y cambiar de semana', async ({
+  test('recorrido completo: programar, repetir, asignar, mover, copiar con Alt, quitar, deshacer y cambiar de semana', async ({
     page,
   }) => {
     await abrir(page, 4)
@@ -163,11 +163,11 @@ test.describe('escritorio, 1280 px', () => {
     await comprobarTarjeta(miercoles, '08:00', [])
     await expect(aviso(page, 'Job moved')).toBeVisible()
 
-    // 5. Duplicar con Alt la del viernes en el sábado: copia con Ana y el viernes la conserva.
+    // 5. Copiar con Alt la del viernes en el sábado: copia con Ana y el viernes la conserva.
     await arrastrar(page, viernes, columna(page, 'Sat'), { alt: true })
     await comprobarTarjeta(sabado, '07:00', ['AL'])
     await comprobarTarjeta(viernes, '07:00', ['AL'])
-    await expect(aviso(page, 'Job duplicated')).toBeVisible()
+    await expect(aviso(page, 'Job copied')).toBeVisible()
     await esperarConfirmada(sabado)
     await comprobarContador(jardin, 'x3')
 
@@ -202,7 +202,7 @@ test.describe('escritorio, 1280 px', () => {
 test.describe('tablet, 800 px', () => {
   test.use({ viewport: { width: 800, height: 1100 } })
 
-  test('recorrido completo con los cajones "Jobs" y "Employees", duplicando con Alt y quitando desde el detalle', async ({
+  test('recorrido completo con los cajones "Jobs" y "Employees", copiando con Alt y quitando desde el detalle', async ({
     page,
   }) => {
     await abrir(page, 4)
@@ -257,11 +257,11 @@ test.describe('tablet, 800 px', () => {
     await comprobarTarjeta(miercoles, '08:00', [])
     await expect(aviso(page, 'Job moved')).toBeVisible()
 
-    // 5. Duplicar con Alt la del domingo en el martes, que tiene "J-1019" a las 07:00: la copia queda a las 07:00 con Ana.
+    // 5. Copiar con Alt la del domingo en el martes, que tiene "J-1019" a las 07:00: la copia queda a las 07:00 con Ana.
     await arrastrar(page, domingo, columna(page, 'Tue'), { alt: true })
     await comprobarTarjeta(martes, '07:00', ['AL'])
     await comprobarTarjeta(domingo, '07:00', ['AL'])
-    await expect(aviso(page, 'Job duplicated')).toBeVisible()
+    await expect(aviso(page, 'Job copied')).toBeVisible()
     await esperarConfirmada(martes)
 
     // 6. Quitar la del miércoles desde su detalle.
@@ -302,7 +302,7 @@ test.describe('teléfono, 390 px', () => {
   /** Botón "Jobs" de la barra inferior; los días de la tira también contienen "jobs" en su nombre. */
   const botonJobs = (page: Page) => page.getByRole('button', { name: 'Jobs', exact: true })
 
-  test('recorrido completo con la tira de días, los paneles inferiores, "Assign employees" y el detalle ("Move to…" y "Duplicate")', async ({
+  test('recorrido completo con la tira de días, los paneles inferiores, "Assign employees" y el detalle ("Move to…")', async ({
     page,
   }) => {
     await abrir(page, 1)
@@ -372,20 +372,6 @@ test.describe('teléfono, 390 px', () => {
     await comprobarTarjeta(tarjetas, '07:00', ['AL'])
     await expect(tarjetas.getByTitle('Ana López')).toBeVisible()
 
-    // 5. Duplicarla con "Duplicate" del detalle: el viernes tiene una segunda a las 08:00 con Ana.
-    const detalleDuplicar = await abrirDetalle(page, tarjetas)
-    await detalleDuplicar.getByRole('button', { name: 'Duplicate' }).click()
-    await expect(aviso(page, 'Job duplicated')).toBeVisible()
-    await detalleDuplicar.getByRole('button', { name: 'Close' }).click()
-    await expect(detalleDuplicar).toHaveCount(0)
-    await expect(tarjetas).toHaveCount(2)
-    await expect(tarjetas.nth(0)).toContainText('07:00')
-    await expect(tarjetas.nth(1)).toContainText('08:00')
-    await expect(iniciales(tarjetas.nth(0))).toHaveText(['AL'])
-    await expect(iniciales(tarjetas.nth(1))).toHaveText(['AL'])
-    await expect(enLaTira(page, 'Fri').getByLabel('2 jobs')).toBeVisible()
-    await esperarConfirmada(tarjetas.nth(1))
-
     // 6. Quitar la del miércoles desde su detalle.
     await enLaTira(page, 'Wed').click()
     await comprobarTarjeta(tarjetas, '08:00', [])
@@ -413,14 +399,13 @@ test.describe('teléfono, 390 px', () => {
     await page.getByRole('button', { name: 'Previous week' }).click()
     await expect(rango(page)).toHaveText('Nov 1 - 7, 2026')
     await expect(enLaTira(page, 'Wed').getByLabel('1 job')).toBeVisible()
-    await expect(enLaTira(page, 'Fri').getByLabel('2 jobs')).toBeVisible()
+    await expect(enLaTira(page, 'Fri').getByLabel('1 job')).toBeVisible()
     await enLaTira(page, 'Wed').click()
     await comprobarTarjeta(tarjetas, '08:00', [])
     await enLaTira(page, 'Fri').click()
-    await expect(tarjetas).toHaveCount(2)
+    await expect(tarjetas).toHaveCount(1)
     await expect(iniciales(tarjetas.nth(0))).toHaveText(['AL'])
-    await expect(iniciales(tarjetas.nth(1))).toHaveText(['AL'])
     await abrirPanelJobs()
-    await comprobarContador(jardin, 'x3')
+    await comprobarContador(jardin, 'x2')
   })
 })

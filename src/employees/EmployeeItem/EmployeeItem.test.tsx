@@ -10,7 +10,7 @@
 // están en el e2e `recuadros-a-todo-el-ancho.spec.ts`.
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { Employee, IsoDate } from '../../api/types'
+import type { AbsenceType, Employee, IsoDate } from '../../api/types'
 import { employeeHue } from '../../lib/colors'
 import { simularApisDeArrastre } from '../../test/dnd'
 import { empleado } from '../../test/fabricas'
@@ -30,10 +30,11 @@ function renderEmpleado(
   load: Map<IsoDate, number> | undefined = undefined,
   employee: Employee = ANA,
   hours: number | undefined = undefined,
+  absenceType: AbsenceType | undefined = undefined,
 ) {
   render(
     <ul>
-      <EmployeeItem employee={employee} days={DIAS} today={HOY} load={load} hours={hours} />
+      <EmployeeItem employee={employee} days={DIAS} today={HOY} load={load} hours={hours} absenceType={absenceType} />
     </ul>,
   )
   const tarjeta = screen.getByRole('listitem')
@@ -41,7 +42,7 @@ function renderEmpleado(
     tarjeta,
     iniciales: within(tarjeta).getByText('AL'),
     nombre: within(tarjeta).getByText('Ana López'),
-    cargo: within(tarjeta).getByText(new RegExp(`^${employee.title}( · .+ h)?$`)),
+    cargo: within(tarjeta).getByText(new RegExp(`^${employee.title}( · .+)?$`)),
     recuadros: within(tarjeta).getByRole('img'),
   }
 }
@@ -139,5 +140,26 @@ describe('EmployeeItem', () => {
     expect(cargo).toHaveTextContent('Supervisor')
     expect(tarjeta.children[2]).toBe(cargo)
     expect(tarjeta.children[3]).toBe(recuadros)
+  })
+
+  describe('con tipo de ausencia (filtro por día)', () => {
+    it('la tarjeta lleva data-absent y la línea del título termina en "· Vacation"', () => {
+      const { tarjeta } = renderEmpleado(undefined, ANA, undefined, 'Vacation')
+
+      expect(tarjeta).toHaveAttribute('data-absent')
+      expect(within(tarjeta).getByText(/^Labor/)).toHaveTextContent(/^Labor · Vacation$/)
+    })
+
+    it('con horas, el tipo de ausencia va al final: "Labor · 8 h · Vacation"', () => {
+      const { tarjeta } = renderEmpleado(undefined, ANA, 8, 'Vacation')
+
+      expect(within(tarjeta).getByText(/^Labor/)).toHaveTextContent(/^Labor · 8 h · Vacation$/)
+    })
+
+    it('sin tipo de ausencia la tarjeta no lleva data-absent', () => {
+      const { tarjeta } = renderEmpleado()
+
+      expect(tarjeta).not.toHaveAttribute('data-absent')
+    })
   })
 })

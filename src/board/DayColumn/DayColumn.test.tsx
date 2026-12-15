@@ -12,18 +12,47 @@
 // - martes 3: "J-1019 Cambiar ventanas" (id 3) con Carlos Ruiz (8);
 // - jueves 5: "J-1029 Instalar lámparas" (id 4), sin empleados.
 import { DragDropProvider } from '@dnd-kit/react'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import type { QueryClient } from '@tanstack/react-query'
+import { act, fireEvent, render as renderizar, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import type { ReactElement } from 'react'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { usePublishedDays } from '../../api/queries'
+import { createQueryClient } from '../../api/queryClient'
 import type { Absence, Employee } from '../../api/types'
 import { EmployeePanel } from '../../employees/EmployeePanel'
 import { absencesByDay, schedulesByDay } from '../../lib/selectors'
+import { createHandlers } from '../../mocks/handlers'
 import { createSeed } from '../../mocks/seed'
 import { CapturadorDelGestor, empezarArrastre, gestorActual, simularApisDeArrastre } from '../../test/dnd'
+import { Proveedores } from '../../test/proveedores'
 import { programacionesConTrabajo } from '../../test/semilla'
+import { UndoToast } from '../../undo/UndoToast'
 import { WeekBoard } from '../WeekBoard'
 import { DayColumn } from './DayColumn'
 
 simularApisDeArrastre()
+
+// `DayColumn` publica y despublica días: necesita la caché de consultas y la pila de deshacer.
+const server = setupServer()
+let client: QueryClient
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' })
+})
+
+beforeEach(() => {
+  server.resetHandlers(...createHandlers(createSeed(new Date(2026, 10, 3))))
+  client = createQueryClient()
+})
+
+afterAll(() => {
+  server.close()
+})
+
+const render = (ui: ReactElement) =>
+  renderizar(ui, { wrapper: ({ children }) => <Proveedores client={client}>{children}</Proveedores> })
 
 const DIAS = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07']
 const NOMBRES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -374,5 +403,176 @@ describe('DayColumn: fin de semana y hoy', () => {
 
     expect(columnaDelDia('Mon')).not.toHaveClass(/weekend/)
     expect(columnaDelDia('Sun')).toHaveClass(/weekend/)
+  })
+})
+
+// Tarea 5.5 de `copy-schedules-and-filters`: requisitos "Checkbox de publicación por día" y
+// "Respuesta inmediata al publicar" de `specs/schedule-publishing/spec.md`. La columna recibe el
+// día publicado por la prop `published` y publica o despublica al pulsar el checkbox.
+//
+// La semilla de la semana del 1 al 7 de noviembre publica el lunes 2. Un pequeño envoltorio lee
+// los días publicados con `usePublishedDays` y se los pasa a la columna, como hace `App`.
+describe('DayColumn: publicar y despublicar', () => {
+  const RUTA_DIA = '/v2/job-management/published-days/:date'
+
+  function ColumnaPublicable({ date }: { date: string }) {
+    const dias = usePublishedDays('2026-11-01', '2026-11-07')
+    return (
+      <DragDropProvider>
+        <DayColumn
+          date={date}
+          isToday={false}
+          schedules={[]}
+          absences={[]}
+          employeesById={EMPLEADOS}
+          published={dias.data?.find((dia) => dia.date === date)}
+        />
+        <UndoToast />
+      </DragDropProvider>
+    )
+  }
+
+  const checkbox = () => screen.getByRole('checkbox', { name: 'Published' })
+  const encabezado = () => (checkbox().closest('label') as HTMLElement).parentElement as HTMLElement
+
+  /** Anota las peticiones PUT y DELETE de días publicados y deja que las responda la semilla. */
+  function anotarPeticiones() {
+    const peticiones: { metodo: string; ruta: string }[] = []
+    const anotar = ({ request }: { request: Request }) => {
+      peticiones.push({ metodo: request.method, ruta: new URL(request.url).pathname })
+      return undefined
+    }
+    server.use(http.put(RUTA_DIA, anotar), http.delete(RUTA_DIA, anotar))
+    return peticiones
+  }
+
+  /** Retiene las peticiones PUT hasta llamar a la función devuelta. */
+  function retenerPut() {
+    let liberar!: () => void
+    const pausa = new Promise<void>((resolve) => {
+      liberar = resolve
+    })
+    server.use(
+      http.put(RUTA_DIA, async () => {
+        await pausa
+      }),
+    )
+    return liberar
+  }
+
+  it('un día publicado en el servidor se muestra con el checkbox marcado y sin aspecto de borrador', async () => {
+    render(<ColumnaPublicable date="2026-11-02" />)
+
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    expect(encabezado()).not.toHaveClass(/draft/)
+  })
+
+  it('un día sin publicar se muestra desmarcado y con aspecto de borrador', async () => {
+    render(<ColumnaPublicable date="2026-11-03" />)
+
+    await waitFor(() => expect(client.getQueryState(['publishedDays', '2026-11-01', '2026-11-07'])?.status).toBe('success'))
+    expect(checkbox()).not.toBeChecked()
+    expect(encabezado()).toHaveClass(/draft/)
+  })
+
+  it('un día sin programaciones muestra igualmente el checkbox "Published"', () => {
+    render(<ColumnaPublicable date="2026-11-04" />)
+
+    expect(screen.queryByRole('button', { name: 'Copy day' })).not.toBeInTheDocument()
+    expect(checkbox()).toBeInTheDocument()
+  })
+
+  it('al marcar "Published" envía PUT con la fecha del día y queda marcado', async () => {
+    render(<ColumnaPublicable date="2026-11-03" />)
+    await waitFor(() => expect(client.getQueryState(['publishedDays', '2026-11-01', '2026-11-07'])?.status).toBe('success'))
+    const peticiones = anotarPeticiones()
+
+    fireEvent.click(checkbox())
+
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    await waitFor(() => expect(peticiones).toEqual([{ metodo: 'PUT', ruta: '/v2/job-management/published-days/2026-11-03' }]))
+    expect(encabezado()).not.toHaveClass(/draft/)
+  })
+
+  it('se marca antes de que responda el servidor', async () => {
+    render(<ColumnaPublicable date="2026-11-03" />)
+    await waitFor(() => expect(client.getQueryState(['publishedDays', '2026-11-01', '2026-11-07'])?.status).toBe('success'))
+    const liberar = retenerPut()
+
+    fireEvent.click(checkbox())
+
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    liberar()
+    await waitFor(() => expect(client.isMutating()).toBe(0))
+    expect(checkbox()).toBeChecked()
+  })
+
+  it('al desmarcar "Published" envía DELETE con la fecha del día y queda desmarcado y como borrador', async () => {
+    render(<ColumnaPublicable date="2026-11-02" />)
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    const peticiones = anotarPeticiones()
+
+    fireEvent.click(checkbox())
+
+    await waitFor(() => expect(checkbox()).not.toBeChecked())
+    expect(encabezado()).toHaveClass(/draft/)
+    await waitFor(() => expect(peticiones).toEqual([{ metodo: 'DELETE', ruta: '/v2/job-management/published-days/2026-11-02' }]))
+  })
+
+  it('marcar y desmarcar no pide confirmación ni muestra el aviso de deshacer', async () => {
+    render(<ColumnaPublicable date="2026-11-03" />)
+    await waitFor(() => expect(client.getQueryState(['publishedDays', '2026-11-01', '2026-11-07'])?.status).toBe('success'))
+
+    fireEvent.click(checkbox())
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    await waitFor(() => expect(client.isMutating()).toBe(0))
+    fireEvent.click(checkbox())
+    await waitFor(() => expect(checkbox()).not.toBeChecked())
+    await waitFor(() => expect(client.isMutating()).toBe(0))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+
+  it('escenario "Fallo al publicar": con un 500 el checkbox vuelve a quedar desmarcado y el aviso empieza por "Couldn\'t save the change."', async () => {
+    render(<ColumnaPublicable date="2026-11-03" />)
+    await waitFor(() => expect(client.getQueryState(['publishedDays', '2026-11-01', '2026-11-07'])?.status).toBe('success'))
+    server.use(http.put(RUTA_DIA, () => HttpResponse.json({ error: 'Fallo simulado del servidor' }, { status: 500 })))
+
+    fireEvent.click(checkbox())
+
+    const aviso = await screen.findByRole('alert')
+    expect(aviso).toHaveTextContent("Couldn't save the change. Fallo simulado del servidor")
+    expect(checkbox()).not.toBeChecked()
+    expect(encabezado()).toHaveClass(/draft/)
+  })
+
+  it('al fallar el DELETE el checkbox vuelve a quedar marcado y aparece el aviso de error', async () => {
+    render(<ColumnaPublicable date="2026-11-02" />)
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    server.use(http.delete(RUTA_DIA, () => HttpResponse.json({ error: 'Fallo simulado del servidor' }, { status: 500 })))
+
+    fireEvent.click(checkbox())
+
+    const aviso = await screen.findByRole('alert')
+    expect(aviso.textContent?.startsWith("Couldn't save the change.")).toBe(true)
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    expect(encabezado()).not.toHaveClass(/draft/)
+  })
+
+  it('la ayuda aparece solo en un día publicado: "Published Nov 2, HH:mm by Demo User" en hora local', async () => {
+    render(<ColumnaPublicable date="2026-11-02" />)
+    await waitFor(() => expect(checkbox()).toBeChecked())
+    const publicadoEn = new Date('2026-11-02T16:05:00Z')
+    const hora = `${String(publicadoEn.getHours()).padStart(2, '0')}:${String(publicadoEn.getMinutes()).padStart(2, '0')}`
+
+    expect(checkbox().closest('label')).toHaveAttribute('title', `Published Nov 2, ${hora} by Demo User`)
+  })
+
+  it('un día sin publicar no tiene ayuda', async () => {
+    render(<ColumnaPublicable date="2026-11-03" />)
+    await waitFor(() => expect(client.getQueryState(['publishedDays', '2026-11-01', '2026-11-07'])?.status).toBe('success'))
+
+    expect(checkbox().closest('label')).not.toHaveAttribute('title')
   })
 })

@@ -12,7 +12,10 @@ import { useAuthStore } from './stores/authStore'
 
 if (config.useMocks) {
   const { worker } = await import('./mocks/browser')
-  await worker.start({ onUnhandledFrame: 'bypass' })
+  await worker.start({
+    onUnhandledFrame: 'bypass',
+    serviceWorker: { url: `${import.meta.env.BASE_URL}mockServiceWorker.js` },
+  })
 }
 
 if (!config.useMocks && !useAuthStore.getState().token) {

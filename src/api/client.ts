@@ -8,6 +8,7 @@ import type { AuthUser } from '../types'
 import type {
   Absence,
   AbsencesQuery,
+  CopySchedulesBody,
   CreateAbsenceBody,
   CreateAbsenceResponse,
   CreateScheduleBody,
@@ -15,7 +16,10 @@ import type {
   EmployeeHours,
   EmployeesQuery,
   HoursSummaryQuery,
+  IsoDate,
   Job,
+  PublishedDay,
+  PublishedDaysQuery,
   ReplaceEmployeesBody,
   ScheduleResponse,
   SchedulesQuery,
@@ -183,6 +187,11 @@ export function createApiClient(baseURL: string) {
       return normalizeSchedule(response.data)
     },
 
+    async copySchedules(body: CopySchedulesBody): Promise<ScheduleResponse[]> {
+      const response = await http.post<ScheduleResponse[]>('v2/job-management/schedules/copy', body)
+      return response.data.map(normalizeSchedule)
+    },
+
     /** `PATCH /api/schedules/{id}`. Cambia la fecha, la hora o ambas, y devuelve la programación. */
     async updateSchedule(id: number, body: UpdateScheduleBody): Promise<ScheduleResponse> {
       const response = await http.patch<ScheduleResponse>(`v2/job-management/schedules/${id}`, body)
@@ -217,6 +226,22 @@ export function createApiClient(baseURL: string) {
 
     async deleteAbsence(id: number): Promise<void> {
       await http.delete(`v2/job-management/absences/${id}`)
+    },
+
+    async getPublishedDays(params: PublishedDaysQuery): Promise<PublishedDay[]> {
+      const response = await http.get<PublishedDay[]>('v2/job-management/published-days', {
+        params: { from: params.from, to: params.to },
+      })
+      return response.data
+    },
+
+    async publishDay(date: IsoDate): Promise<PublishedDay> {
+      const response = await http.put<PublishedDay>(`v2/job-management/published-days/${date}`)
+      return response.data
+    },
+
+    async unpublishDay(date: IsoDate): Promise<void> {
+      await http.delete(`v2/job-management/published-days/${date}`)
     },
 
     async getMe(): Promise<AuthUser> {

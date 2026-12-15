@@ -1,7 +1,7 @@
 import { BriefcaseBusiness, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import styles from './App.module.css'
-import { useEmployees, useHoursSummary, useWeekAbsences, useWeekSchedules } from './api/queries'
+import { useEmployees, useHoursSummary, usePublishedDays, useWeekAbsences, useWeekSchedules } from './api/queries'
 import type { Schedule } from './api/types'
 import { DayColumn } from './board/DayColumn'
 import { DayStrip } from './board/DayStrip'
@@ -35,6 +35,7 @@ function App() {
   const employees = useEmployees()
   const hours = useHoursSummary(week.from, week.to)
   const absences = useWeekAbsences(week.from, week.to)
+  const publishedDays = usePublishedDays(week.from, week.to)
   const [selectedScheduleId, setSelectedScheduleId] = useState<number | null>(null)
 
   const employeesById = useMemo(
@@ -44,6 +45,10 @@ function App() {
   const byDay = useMemo(() => schedulesByDay(schedules.data ?? [], week.days), [schedules.data, week.days])
   const counts = useMemo(() => jobWeekCounts(schedules.data ?? []), [schedules.data])
   const absencesOfDay = useMemo(() => absencesByDay(absences.data ?? [], week.days), [absences.data, week.days])
+  const publishedByDay = useMemo(
+    () => Object.fromEntries((publishedDays.data ?? []).map((day) => [day.date, day])),
+    [publishedDays.data],
+  )
 
   const defaultDay = week.days.includes(week.today) ? week.today : week.from
   const [visible, setVisible] = useState({ from: week.from, day: defaultDay })
@@ -91,6 +96,7 @@ function App() {
       today={week.today}
       schedulesByDay={byDay}
       absencesByDay={absencesOfDay}
+      publishedByDay={publishedByDay}
       employeesById={employeesById}
       onOpenSchedule={openSchedule}
     />
@@ -159,6 +165,7 @@ function App() {
                 employeesById={employeesById}
                 onOpenSchedule={openSchedule}
                 onAssignSchedule={setAssigning}
+                published={publishedByDay[visible.day]}
               />
               <div className={styles.bar}>
                 <button type="button" className={styles.barButton} onClick={() => setSheet('jobs')}>
@@ -201,6 +208,7 @@ function App() {
             absences={absences.data ?? []}
             days={week.days}
             employeesById={employeesById}
+            hours={hours.data}
             onClose={() => setSelectedScheduleId(null)}
           />
         )}

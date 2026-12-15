@@ -89,17 +89,17 @@ describe('resolveDrop', () => {
       expect(resolveDrop(tarjetaArrastrada(TARJETA_A), dia(LUNES), SIN_ALT)).toEqual({ kind: 'none' })
     })
 
-    it('soltada en otro día con Alt: duplica la programación en ese día', () => {
+    it('soltada en otro día con Alt: copia la programación a ese día', () => {
       expect(resolveDrop(tarjetaArrastrada(TARJETA_A), dia(JUEVES), CON_ALT)).toEqual({
-        kind: 'duplicate',
+        kind: 'copy',
         schedule: TARJETA_A,
         date: JUEVES,
       })
     })
 
-    it('soltada en su mismo día con Alt: duplica la programación en ese mismo día', () => {
+    it('soltada en su mismo día con Alt: copia la programación a ese mismo día', () => {
       expect(resolveDrop(tarjetaArrastrada(TARJETA_A), dia(LUNES), CON_ALT)).toEqual({
-        kind: 'duplicate',
+        kind: 'copy',
         schedule: TARJETA_A,
         date: LUNES,
       })

@@ -14,6 +14,10 @@
   -webkit-touch-callout: none;
 }
 
+.employee[data-absent] {
+  opacity: 0.5;
+}
+
 .initials {
   display: inline-flex;
   align-items: center;

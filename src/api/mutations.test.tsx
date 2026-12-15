@@ -17,17 +17,22 @@ import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHandlers } from '../mocks/handlers'
 import { createSeed } from '../mocks/seed'
+import { useAuthStore } from '../stores/authStore'
+import { UndoProvider, useUndo } from '../undo/UndoProvider'
 import {
+  useCopySchedules,
   useCreateAbsence,
   useCreateSchedule,
   useDeleteAbsence,
   useDeleteSchedule,
+  usePublishDay,
   useReplaceEmployees,
+  useUnpublishDay,
   useUpdateSchedule,
 } from './mutations'
 import { queryKeys, useWeekSchedules } from './queries'
 import { createQueryClient } from './queryClient'
-import type { Absence, Schedule } from './types'
+import type { Absence, PublishedDay, Schedule } from './types'
 import { programacionesConTrabajo } from '../test/semilla'
 
 /** Martes 2026-11-03: la semilla arma la semana del 2026-11-01 al 2026-11-07. */
@@ -222,6 +227,100 @@ describe('useCreateSchedule', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(client.getQueryState(SEMANA_1)?.isInvalidated).toBe(true)
     expect(client.getQueryState(SEMANA_2)?.isInvalidated).toBe(true)
+  })
+})
+
+describe('useCopySchedules', () => {
+  const original = (id: number) => semana(SEMANA_1)?.find((item) => item.jobSchedulesId === id) as Schedule
+
+  it('no es optimista: no hay copias en la caché mientras la petición está pendiente y entran al responder', async () => {
+    const liberar = pausar('post', '/v2/job-management/schedules/copy')
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1)], date: '2026-11-05' })
+    })
+
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    expect(semana(SEMANA_1)).toHaveLength(4)
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+
+    liberar()
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(semana(SEMANA_1)).toHaveLength(5)
+    expect(semana(SEMANA_1)).toContainEqual({
+      jobSchedulesId: 5,
+      job: original(1).job,
+      date: '2026-11-05',
+      startTime: '07:00',
+      employeesIds: [3, 5],
+      scheduleComment: 'Llevar escalera',
+    })
+    expect(semana(SEMANA_2)).toEqual([])
+    expect(onMutationError).not.toHaveBeenCalled()
+  })
+
+  it('varias copias entran en la caché de la semana de su fecha, con el trabajo de cada original', async () => {
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1), original(3)], date: '2026-11-10' })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+    expect(semana(SEMANA_2)).toHaveLength(2)
+    expect(semana(SEMANA_2)?.map((item) => item.job.jobsId).sort()).toEqual(
+      [original(1).job.jobsId, original(3).job.jobsId].sort(),
+    )
+    expect(semana(SEMANA_2)?.every((item) => item.date === '2026-11-10')).toBe(true)
+  })
+
+  it('una copia a una semana que no está cargada no se mete en la caché visible', async () => {
+    client.removeQueries({ queryKey: SEMANA_2 })
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1)], date: '2026-11-10' })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+    expect(semana(SEMANA_2)).toBeUndefined()
+  })
+
+  it('ante un 422 no aparece ninguna copia y se emite el mensaje de error', async () => {
+    const antes = estadoCache()
+    server.use(
+      http.post('/v2/job-management/schedules/copy', () =>
+        HttpResponse.json({ error: 'No existe la programación 99' }, { status: 422 }),
+      ),
+    )
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1), original(2)], date: '2026-11-05' })
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(estadoCache()).toEqual(antes)
+    expect(onMutationError).toHaveBeenCalledTimes(1)
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't save the change\./))
+  })
+
+  it('ante un 500 la caché no cambia', async () => {
+    const antes = estadoCache()
+    server.use(http.post('/v2/job-management/schedules/copy', error500))
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+
+    act(() => {
+      result.current.mutate({ schedules: [original(1)], date: '2026-11-05' })
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(estadoCache()).toEqual(antes)
+    expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
   })
 })
 
@@ -604,5 +703,254 @@ describe('useDeleteAbsence', () => {
     expect(ausencias()).toEqual([AUSENCIA_SEMILLA])
     expect(onMutationError).toHaveBeenCalledTimes(1)
     expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
+  })
+})
+
+// Tarea 5.4 de `copy-schedules-and-filters`: requisito "Respuesta inmediata al publicar" de
+// `specs/schedule-publishing/spec.md`. Publicar y despublicar son optimistas, y si el servidor
+// falla la caché vuelve al estado anterior y se emite el mensaje. Ninguna entra en la pila de deshacer.
+describe('usePublishDay y useUnpublishDay', () => {
+  const PUBLICADOS_1 = queryKeys.publishedDays('2026-11-01', '2026-11-07')
+  const PUBLICADOS_2 = queryKeys.publishedDays('2026-11-08', '2026-11-14')
+  const LUNES: PublishedDay = { date: '2026-11-02', publishedAt: '2026-11-02T16:05:00Z', publishedBy: 'Demo User' }
+  const publicados = (clave: readonly unknown[]) => client.getQueryData<PublishedDay[]>(clave)
+  const RUTA_DIA = '*/v2/job-management/published-days/:date'
+
+  beforeEach(() => {
+    client.setQueryData(PUBLICADOS_1, [{ ...LUNES }])
+    client.setQueryData(PUBLICADOS_2, [])
+    useAuthStore.setState({
+      user: { email: 'ana@example.com', fullName: 'Ana Pérez', id: '7', roles: [{ id: 1, name: 'Admin' }] },
+    })
+  })
+
+  afterEach(() => {
+    useAuthStore.setState({ user: null })
+  })
+
+  describe('usePublishDay', () => {
+    it('muestra el día de inmediato con el fullName de la sesión y luego la respuesta del servidor lo sustituye', async () => {
+      const liberar = pausar('put', RUTA_DIA)
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-04')
+      })
+
+      await waitFor(() => expect(publicados(PUBLICADOS_1)).toHaveLength(2))
+      const temporal = publicados(PUBLICADOS_1)?.find((dia) => dia.date === '2026-11-04')
+      expect(temporal).toMatchObject({ date: '2026-11-04', publishedBy: 'Ana Pérez' })
+      expect(temporal?.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)
+      expect(publicados(PUBLICADOS_1)?.map((dia) => dia.date)).toEqual(['2026-11-02', '2026-11-04'])
+      expect(publicados(PUBLICADOS_2)).toEqual([])
+      expect(result.current.isPending).toBe(true)
+
+      liberar()
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      const real = publicados(PUBLICADOS_1)?.find((dia) => dia.date === '2026-11-04')
+      expect(real).toEqual({ date: '2026-11-04', publishedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/), publishedBy: 'Demo User' })
+      expect(publicados(PUBLICADOS_1)).toHaveLength(2)
+      expect(onMutationError).not.toHaveBeenCalled()
+    })
+
+    it('sin sesión cargada la fila temporal lleva publishedBy vacío', async () => {
+      useAuthStore.setState({ user: null })
+      const liberar = pausar('put', RUTA_DIA)
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-04')
+      })
+
+      await waitFor(() => expect(publicados(PUBLICADOS_1)).toHaveLength(2))
+      expect(publicados(PUBLICADOS_1)?.find((dia) => dia.date === '2026-11-04')?.publishedBy).toBe('')
+      liberar()
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    })
+
+    it('publica solo en la semana que contiene la fecha', async () => {
+      const liberar = pausar('put', RUTA_DIA)
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-10')
+      })
+
+      await waitFor(() => expect(publicados(PUBLICADOS_2)).toHaveLength(1))
+      expect(publicados(PUBLICADOS_1)).toEqual([LUNES])
+      liberar()
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    })
+
+    it('ante un 500 la caché vuelve al estado anterior y se emite "Couldn\'t save the change. ..."', async () => {
+      const antes = { semana1: structuredClone(publicados(PUBLICADOS_1)), semana2: structuredClone(publicados(PUBLICADOS_2)) }
+      const liberar = pausar('put', RUTA_DIA, error500)
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-04')
+      })
+
+      await waitFor(() => expect(publicados(PUBLICADOS_1)).toHaveLength(2))
+      liberar()
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect({ semana1: publicados(PUBLICADOS_1), semana2: publicados(PUBLICADOS_2) }).toEqual(antes)
+      expect(onMutationError).toHaveBeenCalledTimes(1)
+      expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
+      expect(onMutationError.mock.calls[0][0].startsWith("Couldn't save the change.")).toBe(true)
+    })
+
+    it('ante un 422 la caché vuelve al estado anterior y el mensaje incluye el error del servidor', async () => {
+      server.use(http.put(RUTA_DIA, () => HttpResponse.json({ error: 'La fecha no es válida' }, { status: 422 })))
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-04')
+      })
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(publicados(PUBLICADOS_1)).toEqual([LUNES])
+      expect(onMutationError).toHaveBeenCalledWith("Couldn't save the change. La fecha no es válida")
+    })
+
+    it('ante un error de red la caché vuelve al estado anterior y el mensaje es "Couldn\'t save the change. Couldn\'t connect to the server"', async () => {
+      server.use(http.put(RUTA_DIA, () => HttpResponse.error()))
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-04')
+      })
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(publicados(PUBLICADOS_1)).toEqual([LUNES])
+      expect(onMutationError).toHaveBeenCalledWith("Couldn't save the change. Couldn't connect to the server")
+    })
+
+    it('al terminar invalida los días publicados', async () => {
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-04')
+      })
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(client.getQueryState(PUBLICADOS_1)?.isInvalidated).toBe(true)
+      expect(client.getQueryState(SEMANA_1)?.isInvalidated).toBeFalsy()
+    })
+
+    it('publicar un día ya publicado conserva el publishedAt original del servidor', async () => {
+      const { result } = renderHook(() => usePublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-02')
+      })
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(publicados(PUBLICADOS_1)).toEqual([LUNES])
+    })
+  })
+
+  describe('useUnpublishDay', () => {
+    it('quita el día de la caché antes de la respuesta', async () => {
+      const liberar = pausar('delete', RUTA_DIA)
+      const { result } = renderHook(() => useUnpublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-02')
+      })
+
+      await waitFor(() => expect(publicados(PUBLICADOS_1)).toEqual([]))
+      expect(result.current.isPending).toBe(true)
+
+      liberar()
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(publicados(PUBLICADOS_1)).toEqual([])
+      expect(onMutationError).not.toHaveBeenCalled()
+    })
+
+    it('ante un 500 el día vuelve y se emite "Couldn\'t save the change. ..."', async () => {
+      const liberar = pausar('delete', RUTA_DIA, error500)
+      const { result } = renderHook(() => useUnpublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-02')
+      })
+
+      await waitFor(() => expect(publicados(PUBLICADOS_1)).toEqual([]))
+      liberar()
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(publicados(PUBLICADOS_1)).toEqual([LUNES])
+      expect(publicados(PUBLICADOS_2)).toEqual([])
+      expect(onMutationError).toHaveBeenCalledTimes(1)
+      expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
+    })
+
+    it('despublicar un día que no estaba publicado deja la caché igual', async () => {
+      const { result } = renderHook(() => useUnpublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-05')
+      })
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(publicados(PUBLICADOS_1)).toEqual([LUNES])
+    })
+
+    it('al terminar invalida los días publicados', async () => {
+      const { result } = renderHook(() => useUnpublishDay(), { wrapper: envoltorio })
+
+      act(() => {
+        result.current.mutate('2026-11-02')
+      })
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(client.getQueryState(PUBLICADOS_1)?.isInvalidated).toBe(true)
+    })
+  })
+
+  describe('pila de deshacer', () => {
+    function envoltorioConDeshacer({ children }: { children: ReactNode }) {
+      return (
+        <QueryClientProvider client={client}>
+          <UndoProvider>{children}</UndoProvider>
+        </QueryClientProvider>
+      )
+    }
+
+    it('publicar y despublicar no apilan nada ni muestran el aviso de deshacer', async () => {
+      const { result } = renderHook(() => ({ publicar: usePublishDay(), despublicar: useUnpublishDay(), deshacer: useUndo() }), {
+        wrapper: envoltorioConDeshacer,
+      })
+
+      act(() => {
+        result.current.publicar.mutate('2026-11-04')
+      })
+      await waitFor(() => expect(result.current.publicar.isSuccess).toBe(true))
+      act(() => {
+        result.current.despublicar.mutate('2026-11-02')
+      })
+      await waitFor(() => expect(result.current.despublicar.isSuccess).toBe(true))
+
+      expect(result.current.deshacer.stack).toEqual([])
+      expect(result.current.deshacer.toast).toBeNull()
+    })
+
+    it('un fallo al publicar tampoco apila nada', async () => {
+      server.use(http.put(RUTA_DIA, error500))
+      const { result } = renderHook(() => ({ publicar: usePublishDay(), deshacer: useUndo() }), {
+        wrapper: envoltorioConDeshacer,
+      })
+
+      act(() => {
+        result.current.publicar.mutate('2026-11-04')
+      })
+      await waitFor(() => expect(result.current.publicar.isError).toBe(true))
+
+      expect(result.current.deshacer.stack).toEqual([])
+    })
   })
 })

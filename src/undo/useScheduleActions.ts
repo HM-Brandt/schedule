@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import {
+  useCopySchedules,
   useCreateAbsence,
   useCreateSchedule,
   useDeleteAbsence,
@@ -12,14 +13,14 @@ import { mutationErrorMessage } from '../api/queryClient'
 import type { Absence, AbsenceType, IsoDate, Job, Schedule, StartTime } from '../api/types'
 import { parseIsoDate } from '../lib/dates'
 import { fullName } from '../lib/employees'
-import { absenceLookup, absentEmployees } from '../lib/selectors'
 import { defaultStartTime, startTimeForMove } from '../lib/startTime'
 import { useUndo } from './UndoProvider'
 import type { InverseOp } from './undoStack'
 
-export function useScheduleActions(schedules: Schedule[], absences: Absence[] = []) {
+export function useScheduleActions(schedules: Schedule[]) {
   const { push, showError } = useUndo()
   const createSchedule = useCreateSchedule()
+  const copySchedules = useCopySchedules()
   const updateSchedule = useUpdateSchedule()
   const deleteSchedule = useDeleteSchedule()
   const replaceEmployees = useReplaceEmployees()
@@ -70,21 +71,15 @@ export function useScheduleActions(schedules: Schedule[], absences: Absence[] = 
         return [{ kind: 'patch', id: schedule.jobSchedulesId, changes: { scheduleComment: schedule.scheduleComment } }]
       })
     },
-    duplicate: (schedule: Schedule, date: IsoDate) =>
-      run('Job duplicated', async () => {
-        const absent = absentEmployees(schedule.employeesIds, date, absenceLookup(absences))
-        const created = await createSchedule.mutateAsync({
-          job: schedule.job,
-          date,
-          startTime: defaultStartTime(schedules, schedule.job.jobsId, date),
-          employeesIds: schedule.employeesIds.filter(
-            (id) =>
-              !absent.includes(id) &&
-              !employees.data?.some((employee) => employee.employeesId === id && employee.status === 'Terminated'),
-          ),
-        })
-        return [{ kind: 'delete', id: created.jobSchedulesId }]
-      }),
+    copy: (items: Schedule[], date: IsoDate) =>
+      run(
+        items.length === 1 ? 'Job copied' : `${items.length} jobs copied to ${format(parseIsoDate(date), 'EEE, MMM d')}`,
+        async () => {
+          const copies = await copySchedules.mutateAsync({ schedules: items, date })
+          return copies.map((copy): InverseOp => ({ kind: 'delete', id: copy.jobSchedulesId }))
+        },
+      ),
+    copying: copySchedules.isPending,
     remove: (schedule: Schedule) =>
       run('Job removed', async () => {
         await deleteSchedule.mutateAsync(schedule.jobSchedulesId)

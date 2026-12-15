@@ -48,7 +48,12 @@ export interface CreateScheduleBody {
   scheduleComment?: string | null
 }
 
-export type UpdateScheduleBody = { date?: IsoDate; startTime?: StartTime; scheduleComment?: string | null }
+export interface CopySchedulesBody {
+  jobSchedulesIds: number[]
+  date: IsoDate
+}
+
+export type UpdateScheduleBody ={ date?: IsoDate; startTime?: StartTime; scheduleComment?: string | null }
 
 export interface ReplaceEmployeesBody {
   employeesIds: number[]
@@ -95,6 +100,14 @@ export interface SchedulesQuery {
 }
 
 export type AbsencesQuery = SchedulesQuery
+
+export interface PublishedDay {
+  date: IsoDate
+  publishedAt: string
+  publishedBy: string
+}
+
+export type PublishedDaysQuery = SchedulesQuery
 
 export interface EmployeeHours {
   employeesId: number

@@ -1,4 +1,5 @@
 .heading {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -17,6 +18,41 @@
   font-weight: var(--font-weight-bold);
 }
 
+.copy {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: inline-flex;
+  padding: var(--space-1);
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
 .today {
   color: var(--color-accent);
+}
+
+.published {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.draft .name,
+.draft .number {
+  opacity: 0.5;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .copy {
+    position: static;
+  }
+
+  .published {
+    flex-direction: column;
+  }
 }

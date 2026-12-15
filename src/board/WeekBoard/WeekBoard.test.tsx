@@ -1,11 +1,37 @@
 // Tests del tablero de la semana (tarea 5.2 de `schedule-assign`): siete columnas de
 // días, cada una con las tarjetas de sus programaciones.
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import type { QueryClient } from '@tanstack/react-query'
+import { render as renderizar, screen, within } from '@testing-library/react'
+import { setupServer } from 'msw/node'
+import type { ReactElement } from 'react'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { createQueryClient } from '../../api/queryClient'
 import type { Absence, Employee, IsoDate, Schedule } from '../../api/types'
 import { absencesByDay } from '../../lib/selectors'
+import { createHandlers } from '../../mocks/handlers'
 import { createSeed } from '../../mocks/seed'
+import { Proveedores } from '../../test/proveedores'
 import { WeekBoard } from './WeekBoard'
+
+// Cada `DayColumn` publica y despublica días: necesita la caché de consultas y la pila de deshacer.
+const server = setupServer()
+let client: QueryClient
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' })
+})
+
+beforeEach(() => {
+  server.resetHandlers(...createHandlers(createSeed(new Date(2026, 10, 3))))
+  client = createQueryClient()
+})
+
+afterAll(() => {
+  server.close()
+})
+
+const render = (ui: ReactElement) =>
+  renderizar(ui, { wrapper: ({ children }) => <Proveedores client={client}>{children}</Proveedores> })
 
 const DIAS: IsoDate[] = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07']
 
@@ -159,5 +185,78 @@ describe('WeekBoard: zonas de ausencias', () => {
     expect(within(lunes).getByText('Ana López')).toBeInTheDocument()
     expect(within(lunes).getByText('Carlos Ruiz')).toBeInTheDocument()
     expect(within(lunes).getByText('Sick')).toBeInTheDocument()
+  })
+})
+
+// Tarea 5.5 de `copy-schedules-and-filters`: cada columna recibe el día publicado de su fecha.
+describe('WeekBoard: días publicados', () => {
+  const PUBLICADO_LUNES = { date: '2026-11-02', publishedAt: '2026-11-02T16:05:00Z', publishedBy: 'Demo User' }
+
+  /** Checkbox "Published" del día con nombre abreviado `nombre`. */
+  const publicado = (nombre: string) => within(columnaDelDia(nombre)).getByRole('checkbox', { name: 'Published' })
+
+  it('muestra el checkbox "Published" en los siete días, también en los que no tienen programaciones', () => {
+    render(
+      <WeekBoard days={DIAS} today="2026-11-03" schedulesByDay={porDia([])} absencesByDay={SIN_AUSENCIAS} employeesById={EMPLEADOS} />,
+    )
+
+    expect(screen.getAllByRole('checkbox', { name: 'Published' })).toHaveLength(7)
+  })
+
+  it('sin publishedByDay ningún día está marcado', () => {
+    render(
+      <WeekBoard days={DIAS} today="2026-11-03" schedulesByDay={porDia([])} absencesByDay={SIN_AUSENCIAS} employeesById={EMPLEADOS} />,
+    )
+
+    for (const checkbox of screen.getAllByRole('checkbox', { name: 'Published' })) expect(checkbox).not.toBeChecked()
+  })
+
+  it('marca solo el día de publishedByDay: el lunes marcado y los demás desmarcados', () => {
+    render(
+      <WeekBoard
+        days={DIAS}
+        today="2026-11-03"
+        schedulesByDay={porDia([])}
+        absencesByDay={SIN_AUSENCIAS}
+        publishedByDay={{ '2026-11-02': PUBLICADO_LUNES }}
+        employeesById={EMPLEADOS}
+      />,
+    )
+
+    expect(publicado('Mon')).toBeChecked()
+    for (const nombre of ['Sun', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) expect(publicado(nombre)).not.toBeChecked()
+  })
+
+  it('el lunes publicado no tiene aspecto de borrador y los demás días sí', () => {
+    render(
+      <WeekBoard
+        days={DIAS}
+        today="2026-11-03"
+        schedulesByDay={porDia([])}
+        absencesByDay={SIN_AUSENCIAS}
+        publishedByDay={{ '2026-11-02': PUBLICADO_LUNES }}
+        employeesById={EMPLEADOS}
+      />,
+    )
+
+    const encabezadoDe = (nombre: string) => screen.getByText(nombre).parentElement as HTMLElement
+    expect(encabezadoDe('Mon')).not.toHaveClass(/draft/)
+    for (const nombre of ['Sun', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) expect(encabezadoDe(nombre)).toHaveClass(/draft/)
+  })
+
+  it('la ayuda del lunes dice quién lo publicó', () => {
+    render(
+      <WeekBoard
+        days={DIAS}
+        today="2026-11-03"
+        schedulesByDay={porDia([])}
+        absencesByDay={SIN_AUSENCIAS}
+        publishedByDay={{ '2026-11-02': PUBLICADO_LUNES }}
+        employeesById={EMPLEADOS}
+      />,
+    )
+
+    expect(publicado('Mon').closest('label')?.getAttribute('title')).toMatch(/^Published Nov 2, \d{2}:\d{2} by Demo User$/)
+    expect(publicado('Tue').closest('label')).not.toHaveAttribute('title')
   })
 })

@@ -1,5 +1,5 @@
 import { useDraggable } from '@dnd-kit/react'
-import type { Absence, Employee, IsoDate } from '../../api/types'
+import type { Absence, AbsenceType, Employee, IsoDate } from '../../api/types'
 import { employeeHue } from '../../lib/colors'
 import { formatHours, fullName, initials } from '../../lib/employees'
 import { WeekLoad } from '../WeekLoad'
@@ -12,6 +12,7 @@ export function EmployeeItem({
   load,
   absences,
   hours,
+  absenceType,
 }: {
   employee: Employee
   days: IsoDate[]
@@ -19,6 +20,7 @@ export function EmployeeItem({
   load: Map<IsoDate, number> | undefined
   absences?: Map<IsoDate, Absence>
   hours: number | undefined
+  absenceType?: AbsenceType
 }) {
   const { ref } = useDraggable({
     id: `employee-${employee.employeesId}`,
@@ -27,7 +29,7 @@ export function EmployeeItem({
   })
 
   return (
-    <li ref={ref} role="listitem" className={styles.employee}>
+    <li ref={ref} role="listitem" className={styles.employee} data-absent={absenceType !== undefined || undefined}>
       <span className={styles.initials} data-hue={employeeHue(employee.employeesId)}>
         {initials(employee)}
       </span>
@@ -35,6 +37,7 @@ export function EmployeeItem({
       <span className={styles.title}>
         {employee.title}
         {hours !== undefined && ` · ${formatHours(hours)}`}
+        {absenceType && ` · ${absenceType}`}
       </span>
       <WeekLoad days={days} today={today} load={load} absences={absences} fill className={styles.week} />
     </li>

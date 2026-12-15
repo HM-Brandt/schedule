@@ -92,28 +92,6 @@ test('editar la hora de inicio de "J-1024 Pintar oficina" a 10:30: la tarjeta mu
   await expect(avisoDeAccion(page, 'Start time changed')).toBeVisible()
 })
 
-test('duplicar desde el detalle "J-1024 Pintar oficina" (07:00) del lunes deja una segunda a las 08:00', async ({
-  page,
-}) => {
-  // Preparación: el lunes solo tiene "J-1024 Pintar oficina" a las 07:00; se quita la de las 08:00.
-  const lunes = dia(page, 'Mon').getByRole('article')
-  const quitar = await abrirDetalle(page, tarjeta(page, 'Mon', '08:00'), 'J-1024 Pintar oficina')
-  await quitar.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(lunes).toHaveCount(1)
-  await expect(avisoDeAccion(page, 'Job removed')).toBeVisible()
-
-  const detalle = await abrirDetalle(page, tarjeta(page, 'Mon', '07:00'), 'J-1024 Pintar oficina')
-  await detalle.getByRole('button', { name: 'Duplicate' }).click()
-
-  const pintar = lunes.filter({ hasText: 'J-1024' })
-  await expect(pintar).toHaveCount(2)
-  await expect(pintar.nth(0)).toContainText('07:00')
-  await expect(pintar.nth(1)).toContainText('08:00')
-  await expect(pintar.nth(1)).toContainText('Pintar oficina')
-  await expect(iniciales(pintar.nth(1))).toHaveText(['AL', 'LM'])
-  await expect(avisoDeAccion(page, 'Job duplicated')).toBeVisible()
-})
-
 test('deshacer un movimiento: "J-1024 Pintar oficina" del lunes al jueves y "Undo" la devuelve al lunes con su hora y sus empleados', async ({
   page,
 }) => {
