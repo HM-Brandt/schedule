@@ -20,7 +20,7 @@ describe('URLs del portal', () => {
   it('HOME_URL, LOGIN_URL y LABOR_URL apuntan al portal de HM Brandt', () => {
     expect(HOME_URL).toBe('https://ckarlosdev.github.io/HMBrandt/')
     expect(LOGIN_URL).toBe('https://ckarlosdev.github.io/login/')
-    expect(LABOR_URL).toBe('https://ckarlosdev.github.io/jobs-schedule/')
+    expect(LABOR_URL).toBe('https://ckarlosdev.github.io/schedule/')
   })
 })
 

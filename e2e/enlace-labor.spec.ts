@@ -7,7 +7,7 @@
 /// <reference lib="dom" />
 import { expect, test } from '@playwright/test'
 
-const LABOR_URL = 'https://ckarlosdev.github.io/jobs-schedule/'
+const LABOR_URL = 'https://ckarlosdev.github.io/schedule/'
 
 test('el enlace Labor del encabezado apunta al portal de Labor y al pulsarlo navega allí', async ({ page }) => {
   await page.route('https://ckarlosdev.github.io/**', (ruta) =>
