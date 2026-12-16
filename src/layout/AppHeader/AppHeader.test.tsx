@@ -9,7 +9,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../../api/queryClient'
-import { HOME_URL, LOGIN_URL } from '../../auth/session'
+import { HOME_URL, LABOR_URL, LOGIN_URL } from '../../auth/session'
 import { createHandlers } from '../../mocks/handlers'
 import { createSeed } from '../../mocks/seed'
 import { useAuthStore } from '../../stores/authStore'
@@ -97,6 +97,16 @@ describe('AppHeader', () => {
       renderHeader()
 
       expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', HOME_URL)
+    })
+  })
+
+  describe('enlace Labor', () => {
+    it('tiene la etiqueta "Labor" y apunta a LABOR_URL', () => {
+      renderHeader()
+
+      const enlace = screen.getByRole('link', { name: 'Labor' })
+      expect(enlace).toHaveAttribute('href', LABOR_URL)
+      expect(enlace).not.toHaveAttribute('target')
     })
   })
 

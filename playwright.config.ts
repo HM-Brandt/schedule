@@ -19,6 +19,12 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: 'ancho-ipad.spec.ts',
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1180, height: 820 } },
+      testMatch: 'ancho-ipad.spec.ts',
     },
   ],
   webServer: {
