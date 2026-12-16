@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore'
 import type { AuthUser } from '../types'
 import type {
   Absence,
+  AbsenceResponse,
   AbsencesQuery,
   CopySchedulesBody,
   CreateAbsenceBody,
@@ -92,8 +93,8 @@ function normalizeSchedule(schedule: ScheduleResponse): ScheduleResponse {
   }
 }
 
-function normalizeAbsence(absence: Absence): Absence {
-  return { ...absence, absenceComment: absence.absenceComment ?? null }
+function normalizeAbsence({ id, ...absence }: AbsenceResponse): Absence {
+  return { ...absence, employeeAbsencesId: id, absenceComment: absence.absenceComment ?? null }
 }
 
 /**
@@ -210,14 +211,17 @@ export function createApiClient(baseURL: string) {
     },
 
     async getAbsences(params: AbsencesQuery): Promise<Absence[]> {
-      const response = await http.get<Absence[]>('v2/job-management/absences', {
+      const response = await http.get<AbsenceResponse[]>('v2/job-management/absences', {
         params: { from: params.from, to: params.to },
       })
       return response.data.map(normalizeAbsence)
     },
 
     async createAbsence(body: CreateAbsenceBody): Promise<CreateAbsenceResponse> {
-      const { data } = await http.post<CreateAbsenceResponse>('v2/job-management/absences', body)
+      const { data } = await http.post<Omit<CreateAbsenceResponse, 'absence'> & { absence: AbsenceResponse }>(
+        'v2/job-management/absences',
+        body,
+      )
       return {
         absence: normalizeAbsence(data.absence),
         updatedSchedules: (data.updatedSchedules ?? []).map(normalizeSchedule),

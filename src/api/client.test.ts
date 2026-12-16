@@ -550,6 +550,7 @@ describe('createApiClient', () => {
       absenceType: 'Vacation',
       absenceComment: 'Viaje familiar',
     }
+    const aRed = ({ employeeAbsencesId, ...resto }: Absence) => ({ id: employeeAbsencesId, ...resto })
     const PROGRAMACION_102: ScheduleResponse = {
       jobSchedulesId: 102,
       jobsId: 8,
@@ -561,7 +562,7 @@ describe('createApiClient', () => {
 
     it('getAbsences: GET /v2/job-management/absences con from y to, y devuelve las ausencias', async () => {
       const api = createApiClient(BASE_URL)
-      const peticiones = capturar(() => HttpResponse.json([AUSENCIA]))
+      const peticiones = capturar(() => HttpResponse.json([aRed(AUSENCIA)]))
 
       const ausencias = await api.getAbsences({ from: '2026-11-01', to: '2026-11-07' })
 
@@ -575,12 +576,39 @@ describe('createApiClient', () => {
 
     it('getAbsences deja absenceComment en null cuando la respuesta no lo trae', async () => {
       const api = createApiClient(BASE_URL)
-      const { absenceComment: _comentario, ...sinComentario } = AUSENCIA
+      const { absenceComment: _comentario, ...sinComentario } = aRed(AUSENCIA)
       capturar(() => HttpResponse.json([sinComentario]))
 
       const ausencias = await api.getAbsences({ from: '2026-11-01', to: '2026-11-07' })
 
       expect(ausencias).toEqual([{ ...AUSENCIA, absenceComment: null }])
+    })
+
+    it('getAbsences traduce id a employeeAbsencesId y no deja la propiedad id', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() => HttpResponse.json([{ id: 42, employeesId: 3, date: '2026-11-03', absenceType: 'Off' }]))
+
+      const [ausencia] = await api.getAbsences({ from: '2026-11-01', to: '2026-11-07' })
+
+      expect(ausencia.employeeAbsencesId).toBe(42)
+      expect(ausencia).not.toHaveProperty('id')
+      expect(ausencia.absenceComment).toBeNull()
+    })
+
+    it('createAbsence traduce id a employeeAbsencesId y no deja la propiedad id', async () => {
+      const api = createApiClient(BASE_URL)
+      capturar(() =>
+        HttpResponse.json(
+          { absence: { id: 42, employeesId: 3, date: '2026-11-03', absenceType: 'Off' }, updatedSchedules: [] },
+          { status: 201 },
+        ),
+      )
+
+      const { absence } = await api.createAbsence({ employeesId: 3, date: '2026-11-03', absenceType: 'Off' })
+
+      expect(absence.employeeAbsencesId).toBe(42)
+      expect(absence).not.toHaveProperty('id')
+      expect(absence.absenceComment).toBeNull()
     })
 
     it('getAbsences con una lista vacía devuelve []', async () => {
@@ -599,7 +627,7 @@ describe('createApiClient', () => {
       ]
       const peticiones = capturar(() =>
         HttpResponse.json(
-          { absence: { ...AUSENCIA, date: '2026-11-02', absenceType: 'Off', absenceComment: undefined }, updatedSchedules: sinEmpleado3 },
+          { absence: { ...aRed(AUSENCIA), date: '2026-11-02', absenceType: 'Off', absenceComment: undefined }, updatedSchedules: sinEmpleado3 },
           { status: 201 },
         ),
       )
@@ -626,7 +654,7 @@ describe('createApiClient', () => {
         absenceType: 'Vacation',
         absenceComment: 'Viaje familiar',
       }
-      const peticiones = capturar(() => HttpResponse.json({ absence: AUSENCIA, updatedSchedules: [] }, { status: 201 }))
+      const peticiones = capturar(() => HttpResponse.json({ absence: aRed(AUSENCIA), updatedSchedules: [] }, { status: 201 }))
 
       const resultado = await api.createAbsence(cuerpo)
 
@@ -637,7 +665,7 @@ describe('createApiClient', () => {
     it('createAbsence devuelve updatedSchedules [] si la respuesta no lo trae ("Ausencia sin trabajos ese día")', async () => {
       const api = createApiClient(BASE_URL)
       const ausencia: Absence = { ...AUSENCIA, employeeAbsencesId: 42, employeesId: 5, date: '2026-11-04', absenceType: 'Sick', absenceComment: 'Gripe' }
-      capturar(() => HttpResponse.json({ absence: ausencia }, { status: 201 }))
+      capturar(() => HttpResponse.json({ absence: aRed(ausencia) }, { status: 201 }))
 
       const resultado = await api.createAbsence({ employeesId: 5, date: '2026-11-04', absenceType: 'Sick', absenceComment: 'Gripe' })
 
@@ -647,7 +675,7 @@ describe('createApiClient', () => {
     it('createAbsence completa employeesIds y scheduleComment de los schedules actualizados', async () => {
       const api = createApiClient(BASE_URL)
       const { employeesIds: _ids, scheduleComment: _comentario, ...incompleta } = PROGRAMACION
-      capturar(() => HttpResponse.json({ absence: AUSENCIA, updatedSchedules: [incompleta] }, { status: 201 }))
+      capturar(() => HttpResponse.json({ absence: aRed(AUSENCIA), updatedSchedules: [incompleta] }, { status: 201 }))
 
       const resultado = await api.createAbsence({ employeesId: 3, date: '2026-11-02', absenceType: 'Off' })
 

@@ -69,6 +69,8 @@ export interface Absence {
   absenceComment: string | null
 }
 
+export type AbsenceResponse = Omit<Absence, 'employeeAbsencesId'> & { id: number }
+
 export interface CreateAbsenceBody {
   employeesId: number
   date: IsoDate

@@ -1103,7 +1103,7 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
   const SEMANA = `${RUTA}?from=2026-11-01&to=2026-11-07`
   // La semilla trae la ausencia 1: empleado 7, miércoles 2026-11-04, Vacation, "Viaje familiar".
   const AUSENCIA_SEMILLA = {
-    employeeAbsencesId: 1,
+    id: 1,
     employeesId: 7,
     date: '2026-11-04',
     absenceType: 'Vacation',
@@ -1126,11 +1126,11 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
       const antes = await pedir('POST', RUTA, { employeesId: 3, date: '2026-10-31', absenceType: 'Off' })
       const despues = await pedir('POST', RUTA, { employeesId: 3, date: '2026-11-08', absenceType: 'Off' })
 
-      const ids = (await ausencias()).map((ausencia) => ausencia.employeeAbsencesId)
+      const ids = (await ausencias()).map((ausencia) => ausencia.id)
 
-      expect(ids).toContain(sabado.cuerpo.absence.employeeAbsencesId)
-      expect(ids).not.toContain(antes.cuerpo.absence.employeeAbsencesId)
-      expect(ids).not.toContain(despues.cuerpo.absence.employeeAbsencesId)
+      expect(ids).toContain(sabado.cuerpo.absence.id)
+      expect(ids).not.toContain(antes.cuerpo.absence.id)
+      expect(ids).not.toContain(despues.cuerpo.absence.id)
       expect(ids).toHaveLength(2)
     })
 
@@ -1139,13 +1139,13 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
       const a = await pedir('POST', RUTA, { employeesId: 3, date: '2026-11-04', absenceType: 'Off' })
       const domingo = await pedir('POST', RUTA, { employeesId: 3, date: '2026-11-01', absenceType: 'Off' })
 
-      const ids = (await ausencias()).map((ausencia) => ausencia.employeeAbsencesId)
+      const ids = (await ausencias()).map((ausencia) => ausencia.id)
 
       expect(ids).toEqual([
-        domingo.cuerpo.absence.employeeAbsencesId,
+        domingo.cuerpo.absence.id,
         1,
-        b.cuerpo.absence.employeeAbsencesId,
-        a.cuerpo.absence.employeeAbsencesId,
+        b.cuerpo.absence.id,
+        a.cuerpo.absence.id,
       ])
     })
 
@@ -1193,7 +1193,7 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
 
       expect(respuesta.status).toBe(201)
       expect(respuesta.cuerpo.absence).toEqual({
-        employeeAbsencesId: expect.any(Number),
+        id: expect.any(Number),
         employeesId: 3,
         date: '2026-11-02',
         absenceType: 'Off',
@@ -1243,7 +1243,7 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
     it('asigna un id nuevo, distinto del de la semilla', async () => {
       const respuesta = await pedir('POST', RUTA, { employeesId: 5, date: '2026-11-04', absenceType: 'Other' })
 
-      expect(respuesta.cuerpo.absence.employeeAbsencesId).not.toBe(1)
+      expect(respuesta.cuerpo.absence.id).not.toBe(1)
     })
 
     it.each(['Off', 'Vacation', 'Sick', 'Other'])('acepta el tipo %s', async (tipo) => {
@@ -1377,7 +1377,7 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
       const creada = await pedir('POST', RUTA, { employeesId: 3, date: '2026-11-02', absenceType: 'Off' })
       const antes = await semana()
 
-      const respuesta = await pedir('DELETE', `${RUTA}/${creada.cuerpo.absence.employeeAbsencesId}`)
+      const respuesta = await pedir('DELETE', `${RUTA}/${creada.cuerpo.absence.id}`)
 
       expect(respuesta.status).toBe(204)
       expect(await semana()).toEqual(antes)
@@ -1410,7 +1410,7 @@ describe('ausencias (grupo 2 de `employee-absences`)', () => {
     const ausentar = async (employeesId: number, date: string) => {
       const respuesta = await pedir('POST', RUTA, { employeesId, date, absenceType: 'Off' })
       expect(respuesta.status).toBe(201)
-      return respuesta.cuerpo.absence.employeeAbsencesId as number
+      return respuesta.cuerpo.absence.id as number
     }
 
     it('Asignar a un ausente: PUT 422 y los empleados no cambian', async () => {

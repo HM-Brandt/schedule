@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type {
+  Absence,
+  AbsenceResponse,
   AbsenceType,
   CopySchedulesBody,
   CreateAbsenceBody,
@@ -25,6 +27,11 @@ const isDate = (value: unknown): value is string => {
 const isTime = (value: unknown): value is string => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value))
 
 const normalizeComment = (value: string | null | undefined) => (value?.trim() ? value : null)
+
+const toAbsenceResponse = ({ employeeAbsencesId, ...absence }: Absence): AbsenceResponse => ({
+  id: employeeAbsencesId,
+  ...absence,
+})
 
 const mockUser = {
   email: 'demo@hmbrandt.com',
@@ -248,7 +255,8 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
       return HttpResponse.json(
         absences
           .filter((absence) => absence.date >= from! && absence.date <= to!)
-          .sort((a, b) => a.date.localeCompare(b.date) || a.employeeAbsencesId - b.employeeAbsencesId),
+          .sort((a, b) => a.date.localeCompare(b.date) || a.employeeAbsencesId - b.employeeAbsencesId)
+          .map(toAbsenceResponse),
       )
     }),
 
@@ -285,7 +293,7 @@ export function createHandlers(seed: ReturnType<typeof createSeed>) {
       for (const schedule of updatedSchedules) {
         schedule.employeesIds = schedule.employeesIds.filter((id) => id !== employeesId)
       }
-      return HttpResponse.json({ absence, updatedSchedules }, { status: 201 })
+      return HttpResponse.json({ absence: toAbsenceResponse(absence), updatedSchedules }, { status: 201 })
     }),
 
     http.delete('*/v2/job-management/absences/:id', ({ params }) => {

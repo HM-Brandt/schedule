@@ -23,7 +23,7 @@ Todas las rutas son relativas a la URL base del backend, que el frontend lee de 
 
 ## Formatos
 
-- **Nombres de campos:** camelCase, con los ids como `<entidad>Id` (`employeesId`, `jobsId`, `jobSchedulesId`, `employeeAbsencesId`).
+- **Nombres de campos:** camelCase, con los ids como `<entidad>Id` (`employeesId`, `jobsId`, `jobSchedulesId`). Excepción: el id de una ausencia se llama `id`.
 - **Fechas:** texto `YYYY-MM-DD`, por ejemplo `"2026-11-02"`.
 - **Horas de inicio:** texto `HH:mm` en formato de 24 horas, por ejemplo `"07:00"` o `"14:30"`.
 - **En las peticiones, la hora debe ser exactamente `HH:mm`.** Una hora con segundos, como `"08:00:00"`, se rechaza con `422`.
@@ -154,7 +154,7 @@ Una ausencia indica que un empleado no está disponible un día concreto. Un emp
 
 ```json
 {
-  "employeeAbsencesId": 41,
+  "id": 41,
   "employeesId": 3,
   "date": "2026-11-03",
   "absenceType": "Vacation",
@@ -164,7 +164,7 @@ Una ausencia indica que un empleado no está disponible un día concreto. Un emp
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `employeeAbsencesId` | número | `employee_absences.employee_absences_id`. |
+| `id` | número | `employee_absences.employee_absences_id`. |
 | `employeesId` | número | Empleado ausente. |
 | `date` | texto `YYYY-MM-DD` | `employee_absences.absence_date`. |
 | `absenceType` | texto | `"Off"`, `"Vacation"`, `"Sick"` u `"Other"`. |
@@ -648,7 +648,7 @@ La 101 tampoco se copia.
 
 ### `GET v2/job-management/absences`
 
-Lista las ausencias con fecha entre `from` y `to`, **ambos incluidos**, ordenadas por `date` y después por `employeeAbsencesId`.
+Lista las ausencias con fecha entre `from` y `to`, **ambos incluidos**, ordenadas por `date` y después por `id`.
 
 **Parámetros de consulta**
 
@@ -679,7 +679,7 @@ Content-Type: application/json
 
 [
   {
-    "employeeAbsencesId": 41,
+    "id": 41,
     "employeesId": 3,
     "date": "2026-11-03",
     "absenceType": "Vacation",
@@ -745,7 +745,7 @@ Content-Type: application/json
 
 {
   "absence": {
-    "employeeAbsencesId": 42,
+    "id": 42,
     "employeesId": 3,
     "date": "2026-11-02",
     "absenceType": "Off",

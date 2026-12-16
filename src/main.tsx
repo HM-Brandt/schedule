@@ -9,6 +9,9 @@ import { config } from './config'
 import { createQueryClient } from './api/queryClient'
 import { goToLogin } from './auth/session'
 import { useAuthStore } from './stores/authStore'
+import { watchViewport } from './layout/fitViewport'
+
+watchViewport()
 
 if (config.useMocks) {
   const { worker } = await import('./mocks/browser')
