@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../stores/authStore'
 import { simularNavegacion } from '../test/navegacion'
-import { goToLogin, HOME_URL, LOGIN_URL } from './session'
+import { goToLogin, HOME_URL, LABOR_URL, LOGIN_URL } from './session'
 
 beforeEach(() => {
   localStorage.setItem('auth_token', 'token-guardado')
@@ -17,9 +17,10 @@ afterEach(() => {
 })
 
 describe('URLs del portal', () => {
-  it('HOME_URL y LOGIN_URL apuntan al portal de HM Brandt', () => {
+  it('HOME_URL, LOGIN_URL y LABOR_URL apuntan al portal de HM Brandt', () => {
     expect(HOME_URL).toBe('https://ckarlosdev.github.io/HMBrandt/')
     expect(LOGIN_URL).toBe('https://ckarlosdev.github.io/login/')
+    expect(LABOR_URL).toBe('https://ckarlosdev.github.io/jobs-schedule/')
   })
 })
 

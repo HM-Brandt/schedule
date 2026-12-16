@@ -1,7 +1,7 @@
-import { House, LogOut } from 'lucide-react'
+import { HardHat, House, LogOut } from 'lucide-react'
 import { useMe } from '../../api/queries'
 import logo from '../../assets/hmbLogo.png'
-import { goToLogin, HOME_URL } from '../../auth/session'
+import { goToLogin, HOME_URL, LABOR_URL } from '../../auth/session'
 import { useAuthStore } from '../../stores/authStore'
 import styles from './AppHeader.module.css'
 
@@ -31,6 +31,10 @@ export function AppHeader() {
         <a href={HOME_URL} aria-label="Home" className={styles.link}>
           <House size={16} />
           <span className={styles.linkText}>Home</span>
+        </a>
+        <a href={LABOR_URL} aria-label="Labor" className={styles.link}>
+          <HardHat size={16} />
+          <span className={styles.linkText}>Labor</span>
         </a>
         {user && (
           <span className={styles.user}>
