@@ -68,8 +68,8 @@ const columna = (page: Page, nombre: string) => page.getByText(nombre, { exact: 
 /** Tarjetas de "J-1031 Jardín Pérez" dentro de `contenedor`. */
 const jardines = (contenedor: Locator | Page) => contenedor.getByRole('article').filter({ hasText: 'J-1031' })
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
 
 /** Aviso de acción con el texto `texto` (la página tiene además la región en vivo de @dnd-kit). */
 const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
@@ -86,13 +86,13 @@ async function esperarConfirmada(tarjeta: Locator) {
   await expect(tarjeta).toHaveAttribute('aria-disabled', 'false')
 }
 
-/** Comprueba la tarjeta: hora y empleados (iniciales o "No employees"). */
+/** Comprueba la tarjeta: hora y empleados (nombres completos o, en teléfono, iniciales; o "No employees"). */
 async function comprobarTarjeta(tarjeta: Locator, hora: string, empleados: string[]) {
   await expect(tarjeta).toHaveCount(1)
   await expect(tarjeta).toContainText('Jardín Pérez')
   await expect(tarjeta).toContainText(hora)
   if (empleados.length === 0) await expect(tarjeta).toContainText('No employees')
-  else await expect(iniciales(tarjeta)).toHaveText(empleados)
+  else await expect(empleadosDe(tarjeta)).toHaveText(empleados)
 }
 
 /** Comprueba que el trabajo está atenuado en el catálogo con el contador `contador` ("x2"). */
@@ -153,20 +153,20 @@ test.describe('escritorio, 1280 px', () => {
     // 3. Asignar a Ana arrastrándola del panel a la de las 07:00.
     const deLasSiete = miercoles.filter({ hasText: '07:00' })
     await arrastrar(page, empleados.getByRole('listitem').filter({ hasText: 'Ana López' }), deLasSiete)
-    await comprobarTarjeta(deLasSiete, '07:00', ['AL'])
+    await comprobarTarjeta(deLasSiete, '07:00', ['Ana López'])
     await expect(aviso(page, 'Employees updated')).toBeVisible()
 
     // 4. Moverla al viernes: conserva la hora y a Ana, y el miércoles se queda con la de las 08:00.
     await arrastrar(page, deLasSiete, columna(page, 'Fri'))
-    await comprobarTarjeta(viernes, '07:00', ['AL'])
+    await comprobarTarjeta(viernes, '07:00', ['Ana López'])
     await expect(viernes.getByTitle('Ana López')).toBeVisible()
     await comprobarTarjeta(miercoles, '08:00', [])
     await expect(aviso(page, 'Job moved')).toBeVisible()
 
     // 5. Copiar con Alt la del viernes en el sábado: copia con Ana y el viernes la conserva.
     await arrastrar(page, viernes, columna(page, 'Sat'), { alt: true })
-    await comprobarTarjeta(sabado, '07:00', ['AL'])
-    await comprobarTarjeta(viernes, '07:00', ['AL'])
+    await comprobarTarjeta(sabado, '07:00', ['Ana López'])
+    await comprobarTarjeta(viernes, '07:00', ['Ana López'])
     await expect(aviso(page, 'Job copied')).toBeVisible()
     await esperarConfirmada(sabado)
     await comprobarContador(jardin, 'x3')
@@ -193,8 +193,8 @@ test.describe('escritorio, 1280 px', () => {
     await expect(rango(page)).toHaveText('Nov 1 - 7, 2026')
     await expect(page.getByRole('article')).toHaveCount(7)
     await comprobarTarjeta(miercoles, '08:00', [])
-    await comprobarTarjeta(viernes, '07:00', ['AL'])
-    await comprobarTarjeta(sabado, '07:00', ['AL'])
+    await comprobarTarjeta(viernes, '07:00', ['Ana López'])
+    await comprobarTarjeta(sabado, '07:00', ['Ana López'])
     await comprobarContador(jardin, 'x3')
   })
 })
@@ -248,19 +248,19 @@ test.describe('tablet, 800 px', () => {
     const deLasSiete = miercoles.filter({ hasText: '07:00' })
     await arrastrar(page, cajonEmpleados.getByRole('listitem').filter({ hasText: 'Ana López' }), deLasSiete)
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await comprobarTarjeta(deLasSiete, '07:00', ['AL'])
+    await comprobarTarjeta(deLasSiete, '07:00', ['Ana López'])
     await expect(aviso(page, 'Employees updated')).toBeVisible()
 
     // 4. Moverla al domingo: conserva la hora y a Ana.
     await arrastrar(page, deLasSiete, columna(page, 'Sun'))
-    await comprobarTarjeta(domingo, '07:00', ['AL'])
+    await comprobarTarjeta(domingo, '07:00', ['Ana López'])
     await comprobarTarjeta(miercoles, '08:00', [])
     await expect(aviso(page, 'Job moved')).toBeVisible()
 
     // 5. Copiar con Alt la del domingo en el martes, que tiene "J-1019" a las 07:00: la copia queda a las 07:00 con Ana.
     await arrastrar(page, domingo, columna(page, 'Tue'), { alt: true })
-    await comprobarTarjeta(martes, '07:00', ['AL'])
-    await comprobarTarjeta(domingo, '07:00', ['AL'])
+    await comprobarTarjeta(martes, '07:00', ['Ana López'])
+    await comprobarTarjeta(domingo, '07:00', ['Ana López'])
     await expect(aviso(page, 'Job copied')).toBeVisible()
     await esperarConfirmada(martes)
 
@@ -285,8 +285,8 @@ test.describe('tablet, 800 px', () => {
     await expect(rango(page)).toHaveText('Nov 1 - 7, 2026')
     await expect(page.getByRole('article')).toHaveCount(7)
     await comprobarTarjeta(miercoles, '08:00', [])
-    await comprobarTarjeta(domingo, '07:00', ['AL'])
-    await comprobarTarjeta(martes, '07:00', ['AL'])
+    await comprobarTarjeta(domingo, '07:00', ['Ana López'])
+    await comprobarTarjeta(martes, '07:00', ['Ana López'])
     await expect(columna(page, 'Tue').getByRole('article').filter({ hasText: 'J-1019' })).toHaveCount(1)
     await abrirCajonJobs()
     await comprobarContador(jardin, 'x3')
@@ -404,7 +404,7 @@ test.describe('teléfono, 390 px', () => {
     await comprobarTarjeta(tarjetas, '08:00', [])
     await enLaTira(page, 'Fri').click()
     await expect(tarjetas).toHaveCount(1)
-    await expect(iniciales(tarjetas.nth(0))).toHaveText(['AL'])
+    await expect(empleadosDe(tarjetas.nth(0))).toHaveText(['AL'])
     await abrirPanelJobs()
     await comprobarContador(jardin, 'x2')
   })

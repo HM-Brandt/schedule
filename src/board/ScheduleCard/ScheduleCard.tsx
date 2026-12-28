@@ -1,5 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/react'
-import { Clock, MessageSquare, UserPlus } from 'lucide-react'
+import { Clock, MessageSquare, UserPlus, Users } from 'lucide-react'
 import { useCallback } from 'react'
 import type { Employee, Schedule } from '../../api/types'
 import { ACCEPTS } from '../../dnd/dropResolution'
@@ -10,7 +10,7 @@ import styles from './ScheduleCard.module.css'
 
 const MAX_INITIALS = 4
 
-function EmployeeChip({ employee, scheduleId }: { employee: Employee; scheduleId: number }) {
+function EmployeeChip({ employee, scheduleId, label }: { employee: Employee; scheduleId: number; label: string }) {
   const { ref } = useDraggable({
     id: `employee-${employee.employeesId}-in-${scheduleId}`,
     type: 'employee',
@@ -20,7 +20,7 @@ function EmployeeChip({ employee, scheduleId }: { employee: Employee; scheduleId
 
   return (
     <span ref={ref} className={styles.initials} title={fullName(employee)} data-hue={employeeHue(employee.employeesId)}>
-      {initials(employee)}
+      {label}
     </span>
   )
 }
@@ -31,16 +31,19 @@ export function ScheduleCard({
   onOpen,
   onAssign,
   blockEmployeeDrop,
+  fullNames,
 }: {
   schedule: Schedule
   employeesById: Map<number, Employee>
   onOpen?: (schedule: Schedule) => void
   onAssign?: (schedule: Schedule) => void
   blockEmployeeDrop?: boolean
+  fullNames?: boolean
 }) {
   const employees = schedule.employeesIds.flatMap((id) => employeesById.get(id) ?? [])
-  const visible = employees.slice(0, MAX_INITIALS)
-  const hidden = employees.slice(MAX_INITIALS)
+  const visible = fullNames ? employees : employees.slice(0, MAX_INITIALS)
+  const hidden = employees.slice(visible.length)
+  const label = fullNames ? fullName : initials
   const { ref: dragRef } = useDraggable({
     id: `schedule-${schedule.jobSchedulesId}`,
     type: 'schedule-card',
@@ -73,10 +76,21 @@ export function ScheduleCard({
     >
       <div className={styles.top}>
         <span className={styles.number}>{schedule.job.number}</span>
-        <span className={styles.time}>
-          <Clock size={14} />
-          {schedule.startTime}
-        </span>
+        <div className={styles.meta}>
+          <span className={styles.time}>
+            <Clock size={14} />
+            {schedule.startTime}
+          </span>
+          {schedule.employeesIds.length > 0 && (
+            <span
+              className={styles.count}
+              aria-label={schedule.employeesIds.length === 1 ? '1 employee' : `${schedule.employeesIds.length} employees`}
+            >
+              <Users size={14} />
+              {schedule.employeesIds.length}
+            </span>
+          )}
+        </div>
         {schedule.scheduleComment && (
           <span
             className={styles.comment}
@@ -104,7 +118,7 @@ export function ScheduleCard({
         {schedule.job.name}
       </div>
       {schedule.employeesIds.length > 0 ? (
-        <div className={styles.employees}>
+        <div className={fullNames ? styles.names : styles.employees}>
           {visible.map((employee) =>
             employee.status === 'Terminated' ? (
               <span
@@ -112,10 +126,15 @@ export function ScheduleCard({
                 className={`${styles.initials} ${styles.inactive}`}
                 title={`${fullName(employee)} (inactive)`}
               >
-                {initials(employee)}
+                {label(employee)}
               </span>
             ) : (
-              <EmployeeChip key={employee.employeesId} employee={employee} scheduleId={schedule.jobSchedulesId} />
+              <EmployeeChip
+                key={employee.employeesId}
+                employee={employee}
+                scheduleId={schedule.jobSchedulesId}
+                label={label(employee)}
+              />
             ),
           )}
           {hidden.length > 0 && (

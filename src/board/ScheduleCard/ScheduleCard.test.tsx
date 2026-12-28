@@ -451,3 +451,123 @@ describe('ScheduleCard', () => {
     })
   })
 })
+
+// Cambio `full-names-and-copy-absences`: "Empleados en la tarjeta" con "Full names" activado.
+describe('ScheduleCard con nombres completos', () => {
+  const conNombres = (schedule: Schedule, employeesById = EMPLEADOS) => {
+    render(<ScheduleCard schedule={schedule} employeesById={employeesById} fullNames />)
+    return screen.getByRole('article')
+  }
+  const textos = (tarjeta: HTMLElement) =>
+    Array.from(tarjeta.querySelectorAll('span[title]')).map((elemento) => elemento.textContent)
+  const SEIS = ['Marta Gómez', 'Jorge Pérez', 'Ana López', 'Pedro Sánchez', 'Luis Martínez', 'Elena Díaz']
+
+  it('escenario "Muchos empleados con nombres completos": con seis muestra los seis nombres y ningún "+N"', () => {
+    const tarjeta = conNombres(programacion({ employeesIds: [1, 2, 3, 4, 5, 6] }))
+
+    expect(textos(tarjeta)).toEqual(SEIS)
+    expect(within(tarjeta).queryByText(/^\+\d+$/)).not.toBeInTheDocument()
+  })
+
+  it('cada empleado activo conserva su ayuda emergente y su tono', () => {
+    conNombres(programacion())
+
+    expect(screen.getByTitle('Ana López')).toHaveTextContent('Ana López')
+    expect(screen.getByTitle('Ana López')).toHaveAttribute('data-hue', String(employeeHue(3)))
+    expect(screen.getByTitle('Luis Martínez')).toHaveAttribute('data-hue', String(employeeHue(5)))
+  })
+
+  it('un inactivo, incluso a partir del quinto puesto, muestra su nombre completo con el estilo de inactivo', () => {
+    const conPedroInactivo = new Map(EMPLEADOS)
+    conPedroInactivo.set(4, { ...EMPLEADOS.get(4)!, status: 'Terminated' })
+    const tarjeta = conNombres(programacion({ employeesIds: [1, 2, 3, 5, 4] }), conPedroInactivo)
+
+    const pedro = screen.getByTitle('Pedro Sánchez (inactive)')
+    expect(pedro).toHaveTextContent('Pedro Sánchez')
+    expect(pedro).toHaveClass(/inactive/)
+    expect(pedro).not.toHaveAttribute('data-hue')
+    expect(textos(tarjeta)).toHaveLength(5)
+  })
+
+  it('sin empleados sigue indicando "No employees"', () => {
+    const tarjeta = conNombres(programacion({ employeesIds: [] }))
+
+    expect(within(tarjeta).getByText('No employees')).toBeInTheDocument()
+  })
+
+  it('al desactivarlos vuelve a cuatro iniciales y "+2"', () => {
+    const seis = programacion({ employeesIds: [1, 2, 3, 4, 5, 6] })
+    const { rerender } = render(<ScheduleCard schedule={seis} employeesById={EMPLEADOS} fullNames />)
+
+    rerender(<ScheduleCard schedule={seis} employeesById={EMPLEADOS} fullNames={false} />)
+
+    expect(textos(screen.getByRole('article'))).toEqual(['MG', 'JP', 'AL', 'PS', '+2'])
+  })
+})
+
+// Cambio `full-names-and-copy-absences`: "Número de empleados en la tarjeta".
+describe('ScheduleCard: número de empleados', () => {
+  const contador = () => within(screen.getByRole('article')).queryByLabelText(/^\d+ employees?$/)
+
+  describe.each([
+    ['con nombres completos', true],
+    ['con iniciales', false],
+  ])('%s', (_vista, fullNames) => {
+    const tarjetaCon = (employeesIds: number[], employeesById = EMPLEADOS) => (
+      <ScheduleCard schedule={programacion({ employeesIds })} employeesById={employeesById} fullNames={fullNames} />
+    )
+
+    it('escenario "Seis empleados": muestra 6 con el texto accesible "6 employees", junto a la hora', () => {
+      render(tarjetaCon([1, 2, 3, 4, 5, 6]))
+
+      expect(contador()).toHaveTextContent(/^6$/)
+      expect(contador()).toHaveAttribute('aria-label', '6 employees')
+      expect(contador()?.parentElement).toContainElement(screen.getByText('07:00'))
+    })
+
+    it('con uno dice "1 employee", en singular', () => {
+      render(tarjetaCon([3]))
+
+      expect(contador()).toHaveAttribute('aria-label', '1 employee')
+      expect(contador()).toHaveTextContent(/^1$/)
+    })
+
+    it('escenario "Asignar un empleado": pasa de 2 a 3, y al retirar vuelve a 2', () => {
+      const { rerender } = render(tarjetaCon([3, 5]))
+      expect(contador()).toHaveAttribute('aria-label', '2 employees')
+
+      rerender(tarjetaCon([3, 5, 8]))
+      expect(contador()).toHaveAttribute('aria-label', '3 employees')
+
+      rerender(tarjetaCon([3, 5]))
+      expect(contador()).toHaveAttribute('aria-label', '2 employees')
+    })
+
+    it('escenario "Sin empleados": muestra "No employees" y ningún número', () => {
+      render(tarjetaCon([]))
+
+      expect(screen.getByText('No employees')).toBeInTheDocument()
+      expect(contador()).toBeNull()
+    })
+
+    it('cuenta a los inactivos', () => {
+      const conPedroInactivo = new Map(EMPLEADOS)
+      conPedroInactivo.set(4, { ...EMPLEADOS.get(4)!, status: 'Terminated' })
+      render(tarjetaCon([4, 3], conPedroInactivo))
+
+      expect(contador()).toHaveAttribute('aria-label', '2 employees')
+    })
+
+    it('cuenta a los asignados aunque los empleados aún no estén cargados', () => {
+      render(tarjetaCon([3, 5], new Map()))
+
+      expect(contador()).toHaveAttribute('aria-label', '2 employees')
+    })
+  })
+
+  it('también se muestra en teléfono, con el botón de asignar', () => {
+    render(<ScheduleCard schedule={programacion()} employeesById={EMPLEADOS} onAssign={vi.fn()} />)
+
+    expect(contador()).toHaveAttribute('aria-label', '2 employees')
+  })
+})

@@ -58,8 +58,8 @@ const dia = (page: Page, nombre: string) => page.getByText(nombre, { exact: true
 /** Día `nombre` de la tira de días del teléfono. */
 const enLaTira = (page: Page, nombre: string) => page.locator('button[aria-pressed]').filter({ hasText: nombre })
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
 
 test.describe('tablet horizontal, 1180 px', () => {
   test.use({ viewport: { width: 1180, height: 820 } })
@@ -87,7 +87,7 @@ test.describe('tablet horizontal, 1180 px', () => {
     await expect(miercoles).toHaveAttribute('aria-disabled', 'false')
   })
 
-  test('arrastrar a Pedro Sánchez del cajón "Employees" a la tarjeta del jueves cierra el cajón y la tarjeta muestra "PS"', async ({
+  test('arrastrar a Pedro Sánchez del cajón "Employees" a la tarjeta del jueves cierra el cajón y la tarjeta muestra "Pedro Sánchez"', async ({
     page,
   }) => {
     await abrir(page, 4)
@@ -102,7 +102,7 @@ test.describe('tablet horizontal, 1180 px', () => {
     await arrastrarDesde(page, cajon, pedro, lamparas)
 
     await expect(page.getByRole('dialog', { name: 'Employees' })).toHaveCount(0)
-    await expect(iniciales(lamparas)).toHaveText(['PS'])
+    await expect(empleadosDe(lamparas)).toHaveText(['Pedro Sánchez'])
     await expect(lamparas).not.toContainText('No employees')
   })
 })

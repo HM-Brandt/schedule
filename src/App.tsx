@@ -37,6 +37,7 @@ function App() {
   const absences = useWeekAbsences(week.from, week.to)
   const publishedDays = usePublishedDays(week.from, week.to)
   const [selectedScheduleId, setSelectedScheduleId] = useState<number | null>(null)
+  const [fullNames, setFullNames] = useState(true)
 
   const employeesById = useMemo(
     () => new Map((employees.data ?? []).map((employee) => [employee.employeesId, employee])),
@@ -59,6 +60,18 @@ function App() {
   const header = (
     <>
       <WeekHeader from={week.from} to={week.to} onPrevious={week.goPrevious} onNext={week.goNext} onToday={week.goToday}>
+        {layout !== 'phone' && (
+          <label className={styles.fullNames}>
+            <input
+              type="checkbox"
+              role="switch"
+              className={styles.switch}
+              checked={fullNames}
+              onChange={(event) => setFullNames(event.target.checked)}
+            />
+            Full names
+          </label>
+        )}
         {layout === 'tablet' && (
           <>
             <button
@@ -99,6 +112,7 @@ function App() {
       publishedByDay={publishedByDay}
       employeesById={employeesById}
       onOpenSchedule={openSchedule}
+      fullNames={fullNames}
     />
   )
   const catalog = <JobCatalog counts={counts} />

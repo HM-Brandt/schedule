@@ -21,8 +21,8 @@ test('el lunes muestra J-1024 con sus empleados, el catálogo lo marca "x2" y la
   await expect(primera).toContainText('J-1024')
   await expect(primera).toContainText('Pintar oficina')
   await expect(primera).toContainText('07:00')
-  await expect(primera.getByTitle('Ana López')).toHaveText('AL')
-  await expect(primera.getByTitle('Luis Martínez')).toHaveText('LM')
+  await expect(primera.getByTitle('Ana López')).toHaveText('Ana López')
+  await expect(primera.getByTitle('Luis Martínez')).toHaveText('Luis Martínez')
   await expect(tarjetasDelLunes.nth(1)).toContainText('08:00')
 
   // La lista del catálogo, dentro de la sección "Jobs"; la página tiene también la de empleados.

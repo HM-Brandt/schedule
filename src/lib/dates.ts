@@ -61,6 +61,10 @@ export function formatDayName(iso: IsoDate): string {
   return DAY_NAMES[parseIsoDate(iso).getDay()]
 }
 
+export function isWeekend(iso: IsoDate): boolean {
+  return [0, 6].includes(parseIsoDate(iso).getDay())
+}
+
 export function dayOfMonth(iso: IsoDate): number {
   return parseIsoDate(iso).getDate()
 }

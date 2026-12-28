@@ -103,8 +103,8 @@ const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ h
 /** Mensaje de error del tablero. */
 const error = (page: Page) => page.getByRole('alert')
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
 
 /** Rango de la semana visible en el encabezado. */
 const rango = (page: Page) => page.getByRole('heading', { level: 2, name: /\d{4}$/ })
@@ -172,8 +172,8 @@ test.describe('escritorio, 1280 px', () => {
     await expect(zona(page, 'Wed')).toContainText('Sofía Romero')
     await expect(zona(page, 'Wed')).toContainText('Vacation')
     await expect(zona(page, 'Wed').getByTitle('Viaje familiar')).toBeVisible()
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(iniciales(deLasOcho)).toHaveText(['AL'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(deLasOcho)).toHaveText(['Ana López'])
 
     // 1. Ana al "Absences" del lunes: el diálogo abre con "Off" marcado y "Cancel" no cambia nada.
     await arrastrar(page, enElPanel(page, 'Ana López'), zona(page, 'Mon'))
@@ -181,12 +181,12 @@ test.describe('escritorio, 1280 px', () => {
     await expect(dialogo).toBeVisible()
     await expect(dialogo).toContainText('Ana López · Mon, Nov 2')
     await expect(dialogo.getByRole('radio', { name: 'Off' })).toBeChecked()
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
     await dialogo.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialogo).toBeHidden()
     await expect(zona(page, 'Mon')).toContainText('No absences')
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(iniciales(deLasOcho)).toHaveText(['AL'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(deLasOcho)).toHaveText(['Ana López'])
     await expect(aviso(page, 'Absence marked')).toHaveCount(0)
 
     // 2. Luis, desde su tarjeta J-1024 de las 07:00, al "Absences" del viernes: "Sick" con el
@@ -200,14 +200,14 @@ test.describe('escritorio, 1280 px', () => {
     const ausenciaDeLuis = zona(page, 'Fri').getByTitle('Gripe')
     await ausenciaDeLuis.hover()
     await expect(ausenciaDeLuis).toHaveAttribute('title', 'Gripe')
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
 
     // 3. Copiar con Alt "J-1024" de las 07:00 (Ana y Luis) al viernes: la copia solo lleva a Ana.
     await arrastrar(page, deLasSiete, dia(page, 'Fri'), { alt: true })
     await expect(viernes).toHaveCount(1)
     await expect(viernes).toContainText('J-1024')
-    await expect(iniciales(viernes)).toHaveText(['AL'])
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(aviso(page, 'Job copied')).toBeVisible()
     await esperarConfirmadas(page)
 
@@ -217,7 +217,7 @@ test.describe('escritorio, 1280 px', () => {
     await expect(error(page)).toContainText("Can't move the job")
     await expect(error(page)).toContainText('Luis Martínez')
     await expect(lunes).toHaveCount(2)
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(viernes).toHaveCount(1)
 
     // 5. Marcar a Ana el lunes con "Vacation": sale de las dos "J-1024" del lunes, sigue en la copia
@@ -229,9 +229,9 @@ test.describe('escritorio, 1280 px', () => {
     await guardarAusencia(page, 'Vacation')
     await expect(zona(page, 'Mon')).toContainText('Ana López')
     await expect(zona(page, 'Mon')).toContainText('Vacation')
-    await expect(iniciales(deLasSiete)).toHaveText(['LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Luis Martínez'])
     await expect(deLasOcho).toContainText('No employees')
-    await expect(iniciales(viernes)).toHaveText(['AL'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
     const recuadrosDeAna = enElPanel(page, 'Ana López').getByRole('img')
     await expect(recuadrosDeAna).toHaveAccessibleName(/Absent: Mon \(Vacation\)/)
     await expect(recuadrosDeAna.locator('[data-level="absent"]')).toHaveCount(1)
@@ -239,13 +239,13 @@ test.describe('escritorio, 1280 px', () => {
 
     await aviso(page, 'Absence marked').getByRole('button', { name: 'Undo' }).click()
     await expect(zona(page, 'Mon')).toContainText('No absences')
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(iniciales(deLasOcho)).toHaveText(['AL'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(deLasOcho)).toHaveText(['Ana López'])
     await expect(recuadrosDeAna.locator('[data-level="absent"]')).toHaveCount(0)
 
     await arrastrar(page, enElPanel(page, 'Ana López'), zona(page, 'Mon'))
     await guardarAusencia(page, 'Vacation')
-    await expect(iniciales(deLasSiete)).toHaveText(['LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Luis Martínez'])
     await expect(deLasOcho).toContainText('No employees')
     await expect(recuadrosDeAna.locator('[data-level="absent"]')).toHaveCount(1)
 
@@ -268,26 +268,26 @@ test.describe('escritorio, 1280 px', () => {
     await expect(deLasSiete).not.toHaveClass(/over/)
     await soltar(page)
     await expect(zona(page, 'Mon')).toHaveClass(/blocked/)
-    await expect(iniciales(deLasSiete)).toHaveText(['LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Luis Martínez'])
     await expect(deLasOcho).toContainText('No employees')
     await expect(zona(page, 'Mon').getByText('Ana López')).toHaveCount(1)
 
     //    Otro día sí se puede: Ana a "J-1019 Cambiar ventanas" del martes.
     await arrastrar(page, enElPanel(page, 'Ana López'), ventanas)
-    await expect(iniciales(ventanas)).toHaveText(['CR', 'AL'])
+    await expect(empleadosDe(ventanas)).toHaveText(['Carlos Ruiz', 'Ana López'])
     await expect(aviso(page, 'Employees updated')).toBeVisible()
     await expect(zona(page, 'Tue')).not.toContainText('Ana López')
 
     // 8. Deshacer con el atajo: primero la asignación a J-1019 (la pila es LIFO) y después la
     // ausencia de Ana, que sale de la zona y vuelve a las dos "J-1024" del lunes.
     await deshacer(page)
-    await expect(iniciales(ventanas)).toHaveText(['CR'])
+    await expect(empleadosDe(ventanas)).toHaveText(['Carlos Ruiz'])
     await expect(zona(page, 'Mon')).toContainText('Ana López')
     await deshacer(page)
     await expect(zona(page, 'Mon')).toContainText('No absences')
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(iniciales(deLasOcho)).toHaveText(['AL'])
-    await expect(iniciales(viernes)).toHaveText(['AL'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(deLasOcho)).toHaveText(['Ana López'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
     await expect(recuadrosDeAna.locator('[data-level="absent"]')).toHaveCount(0)
 
     // 9. Arrastrar la ausencia de Luis fuera de la zona: Luis no vuelve a ninguna tarjeta. Ctrl+Z
@@ -296,14 +296,14 @@ test.describe('escritorio, 1280 px', () => {
     await expect(zona(page, 'Fri')).toContainText('No absences')
     await expect(zona(page, 'Fri')).not.toContainText('Luis Martínez')
     await expect(aviso(page, 'Absence removed')).toBeVisible()
-    await expect(iniciales(viernes)).toHaveText(['AL'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
     await expect(viernes.getByTitle('Luis Martínez')).toHaveCount(0)
 
     await deshacer(page)
     await expect(zona(page, 'Fri')).toContainText('Luis Martínez')
     await expect(zona(page, 'Fri')).toContainText('Sick')
     await expect(zona(page, 'Fri').getByTitle('Gripe')).toBeVisible()
-    await expect(iniciales(viernes)).toHaveText(['AL'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
 
     // 10. Ctrl+Z hasta vaciar la pila: deshace la copia del viernes y la ausencia de Luis, y la
     // semilla queda como estaba.
@@ -312,9 +312,9 @@ test.describe('escritorio, 1280 px', () => {
     await deshacer(page)
     await expect(zona(page, 'Fri')).toContainText('No absences')
     await expect(page.getByRole('article')).toHaveCount(4)
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(iniciales(deLasOcho)).toHaveText(['AL'])
-    await expect(iniciales(ventanas)).toHaveText(['CR'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(deLasOcho)).toHaveText(['Ana López'])
+    await expect(empleadosDe(ventanas)).toHaveText(['Carlos Ruiz'])
     await expect(zona(page, 'Wed')).toContainText('Sofía Romero')
     for (const nombre of ['Sun', 'Mon', 'Tue', 'Thu', 'Fri', 'Sat']) {
       await expect(zona(page, nombre)).toContainText('No absences')
@@ -354,7 +354,7 @@ test.describe('tablet, 800 px', () => {
 
     // A 800 px los días van apilados y cada encabezado es más alto: la tarjeta del lunes y el
     // viernes no caben a la vez en 1100 px. Se desplaza la página para que se vean los dos.
-    const verLunesYViernes = () => page.evaluate(() => window.scrollTo(0, 250))
+    const verLunesYViernes = () => page.evaluate(() => window.scrollTo(0, 400))
     const volverArriba = () => page.evaluate(() => window.scrollTo(0, 0))
 
     // 1. Luis, desde su tarjeta (no está en el panel: es "Office"), al "Absences" del viernes, con
@@ -367,15 +367,15 @@ test.describe('tablet, 800 px', () => {
     await guardarAusencia(page, 'Off')
     await expect(zona(page, 'Fri')).toContainText('Luis Martínez')
     await expect(zona(page, 'Fri')).toContainText('Off')
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
 
     // 2. Copiar con Alt la de las 07:00 (Ana y Luis) al viernes: la copia solo lleva a Ana.
     await verLunesYViernes()
     await arrastrar(page, deLasSiete, dia(page, 'Fri'), { alt: true })
     await volverArriba()
     await expect(viernes).toHaveCount(1)
-    await expect(iniciales(viernes)).toHaveText(['AL'])
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
     await esperarConfirmadas(page)
 
     // 3. "Move to…" del detalle de la de las 07:00 al viernes: bloqueado, con el error que nombra a Luis.
@@ -387,7 +387,7 @@ test.describe('tablet, 800 px', () => {
     await detalle.getByRole('button', { name: 'Close' }).click()
     await expect(detalle).toHaveCount(0)
     await expect(lunes).toHaveCount(2)
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(viernes).toHaveCount(1)
 
     // 4. Ana al "Absences" del lunes con "Vacation": sale de las dos tarjetas y el recuadro del
@@ -397,9 +397,9 @@ test.describe('tablet, 800 px', () => {
     await expect(cajon).toHaveCount(0)
     await guardarAusencia(page, 'Vacation')
     await expect(zona(page, 'Mon')).toContainText('Ana López')
-    await expect(iniciales(deLasSiete)).toHaveText(['LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Luis Martínez'])
     await expect(deLasOcho).toContainText('No employees')
-    await expect(iniciales(viernes)).toHaveText(['AL'])
+    await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
     await abrirCajon()
     const recuadrosDeAna = enElCajon(cajon, 'Ana López').getByRole('img')
     await expect(recuadrosDeAna).toHaveAccessibleName(/Absent: Mon \(Vacation\)/)
@@ -412,13 +412,13 @@ test.describe('tablet, 800 px', () => {
     await arrastrar(page, enElCajon(cajon, 'Ana López'), deLasOcho)
     await expect(zona(page, 'Mon')).toHaveClass(/blocked/)
     await expect(deLasOcho).toContainText('No employees')
-    await expect(iniciales(deLasSiete)).toHaveText(['LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Luis Martínez'])
     await expect(zona(page, 'Mon').getByText('Ana López')).toHaveCount(1)
 
     // 6. Quitar la ausencia de Ana arrastrándola fuera: no vuelve a ninguna tarjeta.
     await arrastrar(page, zona(page, 'Mon').getByText('Ana López'), rango(page))
     await expect(zona(page, 'Mon')).toContainText('No absences')
-    await expect(iniciales(deLasSiete)).toHaveText(['LM'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Luis Martínez'])
     await expect(deLasOcho).toContainText('No employees')
     await expect(aviso(page, 'Absence removed')).toBeVisible()
 
@@ -429,8 +429,8 @@ test.describe('tablet, 800 px', () => {
     await expect(zona(page, 'Mon')).toContainText('Vacation')
     await deshacer(page)
     await expect(zona(page, 'Mon')).toContainText('No absences')
-    await expect(iniciales(deLasSiete)).toHaveText(['AL', 'LM'])
-    await expect(iniciales(deLasOcho)).toHaveText(['AL'])
+    await expect(empleadosDe(deLasSiete)).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(deLasOcho)).toHaveText(['Ana López'])
 
     // 8. Ctrl+Z hasta vaciar la pila: la copia del viernes y la ausencia de Luis.
     await deshacer(page)
@@ -471,7 +471,7 @@ test.describe('teléfono, 390 px', () => {
     await enLaTira(page, 'Mon').click()
     await expect(enLaTira(page, 'Mon')).toHaveAttribute('aria-pressed', 'true')
     await expect(tarjetas).toHaveCount(2)
-    await expect(iniciales(tarjetas.first())).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(tarjetas.first())).toHaveText(['AL', 'LM'])
     await abrirPanel()
     await arrastrar(page, enElCajon(panel, 'Ana López'), zonaDelTelefono(page))
     await expect(panel).toHaveCount(0)
@@ -482,7 +482,7 @@ test.describe('teléfono, 390 px', () => {
     await expect(zonaDelLunes).toContainText('Sick')
     await comprobarDentro(zonaDelLunes.getByText('Ana López'), zonaDelLunes)
     await comprobarDentro(zonaDelLunes.getByText('Sick', { exact: true }), zonaDelLunes)
-    await expect(iniciales(tarjetas.first())).toHaveText(['LM'])
+    await expect(empleadosDe(tarjetas.first())).toHaveText(['LM'])
     await expect(tarjetas.last()).toContainText('No employees')
 
     // 2. "Assign employees" de J-1024 del lunes: Ana aparece deshabilitada, con su tipo y sin marcar.
@@ -515,7 +515,7 @@ test.describe('teléfono, 390 px', () => {
     await detalle.getByRole('button', { name: 'Close' }).click()
     await expect(detalle).toHaveCount(0)
     await expect(tarjetas).toHaveCount(1)
-    await expect(iniciales(tarjetas.first())).toHaveText(['CR'])
+    await expect(empleadosDe(tarjetas.first())).toHaveText(['CR'])
     await enLaTira(page, 'Mon').click()
     await expect(tarjetas).toHaveCount(2)
 
@@ -569,7 +569,7 @@ test.describe('teléfono, 390 px', () => {
     await enLaTira(page, 'Mon').click()
     await deshacer(page)
     await expect(zonaDelTelefono(page)).toContainText('No absences')
-    await expect(iniciales(tarjetas.first())).toHaveText(['AL', 'LM'])
-    await expect(iniciales(tarjetas.last())).toHaveText(['AL'])
+    await expect(empleadosDe(tarjetas.first())).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(tarjetas.last())).toHaveText(['AL'])
   })
 })

@@ -306,12 +306,14 @@ describe('App', () => {
       renderApp()
 
       await waitFor(() => expect(within(columnaDelDia('Mon')).getAllByTitle('Ana López')).toHaveLength(2))
+      // Las iniciales son la vista con el switch "Full names" desactivado.
+      fireEvent.click(screen.getByRole('switch', { name: 'Full names' }))
       const [primera] = tarjetasDelDia('Mon')
       expect(within(primera).getByTitle('Ana López')).toHaveTextContent('AL')
       expect(within(primera).getByTitle('Luis Martínez')).toHaveTextContent('LM')
     })
 
-    it('mientras cargan los empleados la tarjeta del lunes no indica "No employees"; al cargar, muestra sus iniciales', async () => {
+    it('mientras cargan los empleados la tarjeta del lunes no indica "No employees"; al cargar, muestra sus nombres completos', async () => {
       // `GET /v1/employee` queda retenido hasta que el test lo libera.
       let liberarEmpleados!: () => void
       const empleadosRetenidos = new Promise<void>((resolve) => {
@@ -332,8 +334,8 @@ describe('App', () => {
 
       liberarEmpleados()
 
-      expect(await within(primera).findByTitle('Ana López')).toHaveTextContent('AL')
-      expect(within(primera).getByTitle('Luis Martínez')).toHaveTextContent('LM')
+      expect(await within(primera).findByTitle('Ana López')).toHaveTextContent('Ana López')
+      expect(within(primera).getByTitle('Luis Martínez')).toHaveTextContent('Luis Martínez')
       expect(within(primera).queryByText('No employees')).not.toBeInTheDocument()
     })
 
@@ -367,7 +369,7 @@ describe('App', () => {
       expect(martes10).toHaveTextContent('J-1031')
       expect(martes10).toHaveTextContent('Jardín Pérez')
       expect(martes10).toHaveTextContent('10:00')
-      expect(within(martes10).getByTitle('Marta Gómez')).toHaveTextContent('MG')
+      expect(within(martes10).getByTitle('Marta Gómez')).toHaveTextContent('Marta Gómez')
       expect(screen.getAllByRole('article')).toHaveLength(1)
       for (const tarjeta of screen.getAllByRole('article')) {
         expect(tarjeta).not.toHaveTextContent('J-1024')

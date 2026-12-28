@@ -133,8 +133,8 @@ const tarjetasDelDia = (nombre: string) => within(columnaDelDia(nombre)).queryAl
 const tarjeta = (nombre: string, texto: string) =>
   tarjetasDelDia(nombre).find((elemento) => elemento.textContent?.includes(texto)) as HTMLElement
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (elemento: HTMLElement) =>
+/** Nombres completos de los empleados de una tarjeta, en orden. */
+const nombresEnTarjeta = (elemento: HTMLElement) =>
   Array.from(elemento.querySelectorAll('span[title]:not([aria-label^="Comment:"])')).map((item) => item.textContent)
 
 const iconoComentario = (elemento: HTMLElement) => within(elemento).queryByLabelText(/^Comment: /)
@@ -259,15 +259,15 @@ describe('CopyDayDialog: copiar', () => {
     await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(3))
     const planos = tarjeta('Mon', 'J-1031')
     expect(planos).toHaveTextContent('08:00')
-    expect(iniciales(planos)).toEqual(['AL'])
+    expect(nombresEnTarjeta(planos)).toEqual(['Ana López'])
     expect(iconoComentario(planos)).toHaveAttribute('aria-label', 'Comment: Revisar planos')
     const segunda = tarjeta('Mon', 'J-1030')
     expect(segunda).toHaveTextContent('09:00')
-    expect(iniciales(segunda)).toEqual(['LM', 'CR'])
+    expect(nombresEnTarjeta(segunda)).toEqual(['Luis Martínez', 'Carlos Ruiz'])
     expect(iconoComentario(segunda)).toBeNull()
     const tercera = tarjeta('Mon', 'J-1020')
     expect(tercera).toHaveTextContent('07:30')
-    expect(iniciales(tercera)).toEqual([])
+    expect(nombresEnTarjeta(tercera)).toEqual([])
   })
 
   it('el diálogo se cierra al terminar y el día original conserva sus programaciones', async () => {
@@ -359,8 +359,8 @@ describe('CopyDayDialog: empleados que no se copian', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
 
     await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(3))
-    expect(iniciales(tarjeta('Mon', 'J-1030'))).toEqual(['CR'])
-    expect(iniciales(tarjeta('Mon', 'J-1031'))).toEqual(['AL'])
+    expect(nombresEnTarjeta(tarjeta('Mon', 'J-1030'))).toEqual(['Carlos Ruiz'])
+    expect(nombresEnTarjeta(tarjeta('Mon', 'J-1031'))).toEqual(['Ana López'])
   })
 })
 

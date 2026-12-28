@@ -6,6 +6,12 @@
   margin-bottom: var(--space-4);
 }
 
+@media (min-width: 640px) {
+  .header {
+    flex-wrap: wrap;
+  }
+}
+
 .range {
   margin: 0;
   font-size: var(--font-size-lg);

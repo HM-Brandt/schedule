@@ -75,8 +75,8 @@ async function programarDesdeElCatalogo(page: Page, numero: string, nombre: stri
   await expect(dia(page, nombre).locator('article[aria-disabled="true"]')).toHaveCount(0)
 }
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 10, 3, 10, 0))
@@ -92,7 +92,7 @@ test('mover "J-1024 Pintar oficina" (07:00, con Ana y Luis) del lunes al martes 
   const martes = dia(page, 'Tue').getByRole('article')
   await expect(martes.filter({ hasText: 'J-1024' })).toHaveCount(0)
   const pintar = lunes.filter({ hasText: '07:00' })
-  await expect(iniciales(pintar)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López', 'Luis Martínez'])
 
   await arrastrar(page, pintar, dia(page, 'Tue'))
 
@@ -100,7 +100,7 @@ test('mover "J-1024 Pintar oficina" (07:00, con Ana y Luis) del lunes al martes 
   await expect(movida).toHaveCount(1)
   await expect(movida).toContainText('Pintar oficina')
   await expect(movida).toContainText('07:00')
-  await expect(iniciales(movida)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(movida)).toHaveText(['Ana López', 'Luis Martínez'])
   await expect(movida.getByTitle('Ana López')).toBeVisible()
   await expect(movida.getByTitle('Luis Martínez')).toBeVisible()
 
@@ -126,7 +126,7 @@ test('mover "J-1024 Pintar oficina" (07:00) al martes, que ya lo tiene a las 07:
   await expect(pintarDelMartes.nth(0)).toContainText('07:00')
   await expect(pintarDelMartes.nth(1)).toContainText('08:00')
   // La movida es la de Ana y Luis; la que ya estaba no tiene empleados.
-  await expect(iniciales(pintarDelMartes.nth(1))).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintarDelMartes.nth(1))).toHaveText(['Ana López', 'Luis Martínez'])
   await expect(lunes).toHaveCount(1)
 })
 
@@ -135,7 +135,7 @@ test('arrastrar con Alt "J-1024 Pintar oficina" (con Ana) del lunes al viernes l
   const viernes = dia(page, 'Fri').getByRole('article')
   await expect(viernes).toHaveCount(0)
   const conAna = lunes.filter({ hasText: '08:00' })
-  await expect(iniciales(conAna)).toHaveText(['AL'])
+  await expect(empleadosDe(conAna)).toHaveText(['Ana López'])
 
   await arrastrar(page, conAna, dia(page, 'Fri'), { alt: true })
 
@@ -143,13 +143,13 @@ test('arrastrar con Alt "J-1024 Pintar oficina" (con Ana) del lunes al viernes l
   await expect(viernes).toContainText('J-1024')
   await expect(viernes).toContainText('Pintar oficina')
   await expect(viernes).toContainText('08:00')
-  await expect(iniciales(viernes)).toHaveText(['AL'])
+  await expect(empleadosDe(viernes)).toHaveText(['Ana López'])
   await expect(viernes.getByTitle('Ana López')).toBeVisible()
 
   // El lunes conserva sus dos programaciones.
   await expect(lunes).toHaveCount(2)
   await expect(lunes.filter({ hasText: '08:00' })).toHaveCount(1)
-  await expect(iniciales(lunes.filter({ hasText: '08:00' }))).toHaveText(['AL'])
+  await expect(empleadosDe(lunes.filter({ hasText: '08:00' }))).toHaveText(['Ana López'])
 })
 
 test('arrastrar la tarjeta "J-1031 Jardín Pérez" del jueves al catálogo la quita del jueves y el trabajo sigue en el catálogo', async ({

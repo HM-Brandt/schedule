@@ -79,7 +79,7 @@ test('cada empleado del panel muestra sus días con trabajo y asignar a Pedro el
   await expect(lamparas).toContainText('No employees')
   await arrastrar(page, enElPanel(page, 'Pedro Sánchez'), lamparas)
 
-  await expect(lamparas.getByTitle('Pedro Sánchez')).toHaveText('PS')
+  await expect(lamparas.getByTitle('Pedro Sánchez')).toHaveText('Pedro Sánchez')
   await expect(pedro).toHaveAttribute('aria-label', 'Assigned: Thu (1)')
   await expect(diasDePedro.nth(4)).toHaveAttribute('data-level', '1')
   // El recuadro pintado se ve distinto de uno vacío.

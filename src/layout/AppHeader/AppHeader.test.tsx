@@ -101,12 +101,13 @@ describe('AppHeader', () => {
   })
 
   describe('enlace Labor', () => {
-    it('tiene la etiqueta "Labor" y apunta a LABOR_URL', () => {
+    it('tiene la etiqueta "Labor", apunta a LABOR_URL y abre en una pestaña nueva', () => {
       renderHeader()
 
       const enlace = screen.getByRole('link', { name: 'Labor' })
       expect(enlace).toHaveAttribute('href', LABOR_URL)
-      expect(enlace).not.toHaveAttribute('target')
+      expect(enlace).toHaveAttribute('target', '_blank')
+      expect(enlace).toHaveAttribute('rel', 'noopener noreferrer')
     })
   })
 

@@ -50,8 +50,8 @@ const dia = (page: Page, nombre: string) => page.getByText(nombre, { exact: true
 const tarjeta = (page: Page, nombre: string, texto: string) =>
   dia(page, nombre).getByRole('article').filter({ hasText: texto })
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjetaDelDia: Locator) => tarjetaDelDia.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjetaDelDia: Locator) => tarjetaDelDia.locator('span[title]:not([aria-label^="Comment:"])')
 
 /** Aviso de acción con el texto `texto` (la página tiene además la región en vivo de @dnd-kit). */
 const avisoDeAccion = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
@@ -87,7 +87,7 @@ test('editar la hora de inicio de "J-1024 Pintar oficina" a 10:30: la tarjeta mu
   await expect(lunes).toHaveCount(2)
   await expect(lunes.nth(0)).toContainText('08:00')
   await expect(lunes.nth(1)).toContainText('10:30')
-  await expect(iniciales(lunes.nth(1))).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(lunes.nth(1))).toHaveText(['Ana López', 'Luis Martínez'])
   await expect(tarjeta(page, 'Mon', '07:00')).toHaveCount(0)
   await expect(avisoDeAccion(page, 'Start time changed')).toBeVisible()
 })
@@ -96,7 +96,7 @@ test('deshacer un movimiento: "J-1024 Pintar oficina" del lunes al jueves y "Und
   page,
 }) => {
   const pintar = tarjeta(page, 'Mon', '07:00')
-  await expect(iniciales(pintar)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López', 'Luis Martínez'])
 
   await arrastrar(page, pintar, dia(page, 'Thu'))
   const enElJueves = tarjeta(page, 'Thu', 'J-1024')
@@ -110,7 +110,7 @@ test('deshacer un movimiento: "J-1024 Pintar oficina" del lunes al jueves y "Und
   await expect(lunes).toHaveCount(2)
   await expect(lunes.nth(0)).toContainText('J-1024')
   await expect(lunes.nth(0)).toContainText('07:00')
-  await expect(iniciales(lunes.nth(0))).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(lunes.nth(0))).toHaveText(['Ana López', 'Luis Martínez'])
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
 })
 
@@ -134,7 +134,7 @@ test('deshacer un quitar: quitar "J-1024 Pintar oficina" con Ana y Luis desde el
   await expect(devuelta).toHaveCount(1)
   await expect(devuelta).toContainText('J-1024')
   await expect(devuelta).toContainText('Pintar oficina')
-  await expect(iniciales(devuelta)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(devuelta)).toHaveText(['Ana López', 'Luis Martínez'])
   await expect(devuelta.getByTitle('Ana López')).toBeVisible()
   await expect(devuelta.getByTitle('Luis Martínez')).toBeVisible()
 })

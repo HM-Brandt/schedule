@@ -92,7 +92,8 @@ test.describe('escritorio, 1280 px', () => {
     await expect(page.getByRole('heading', { name: 'Jobs' })).toBeInViewport()
     await expect(page.getByRole('searchbox', { name: 'Search jobs' })).toBeInViewport()
     await expect(page.getByRole('heading', { name: 'Employees' })).toBeInViewport()
-    await expect(page.getByText('Ana López', { exact: true })).toBeInViewport()
+    const empleados = page.getByRole('heading', { name: 'Employees' }).locator('xpath=..')
+    await expect(empleados.getByText('Ana López', { exact: true })).toBeInViewport()
     // Sin tira de días del teléfono; los botones del filtro de empleados ("N unassigned") no cuentan.
     await expect(page.locator('button[aria-pressed]:not([aria-label$="unassigned"])')).toHaveCount(0)
   })
@@ -284,7 +285,7 @@ test.describe('táctil en tablet vertical, 800 px', () => {
     // La tarjeta sigue en el lunes, igual que antes.
     await expect(columna(page, 'Mon').getByRole('article')).toHaveCount(2)
     await expect(pintar).toContainText('J-1024')
-    await expect(pintar.locator('span[title]:not([aria-label^="Comment:"])')).toHaveText(['AL', 'LM'])
+    await expect(pintar.locator('span[title]:not([aria-label^="Comment:"])')).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(page.getByRole('article')).toHaveCount(4)
   })
 })
