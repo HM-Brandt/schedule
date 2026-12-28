@@ -1,9 +1,12 @@
-// Tests de la selección de un empleado en la página completa, con `msw/node`: click en su card del
-// panel "Employees" para resaltar sus trabajos de la semana.
+// Tests de la selección en la página completa, con `msw/node`: click en la card de un empleado del
+// panel "Employees" o en un trabajo de la lista "Jobs" para resaltar lo suyo en la semana. Solo
+// puede haber una selección entre los dos.
 //
 // La selección se quita cuando empieza cualquier mutación y se mantiene al cambiar de semana, de
 // filtro de día, al abrir un detalle sin editar o cuando termina una mutación que ya estaba en
-// curso al seleccionar.
+// curso al seleccionar. La de un trabajo además se quita si el trabajo no está programado en la
+// semana visible: no se puede elegir uno sin programar (el click quita la selección que hubiera) y
+// se pierde al cambiar a una semana donde no está.
 //
 // La fecha del sistema se fija en el martes 2026-11-03 a las 10:00. La semilla programa:
 // - lunes 2: "J-1024" (id 1, 07:00) con Ana López (3) y Luis Martínez (5), y (id 2, 08:00) con Ana;
@@ -23,6 +26,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import App from './App'
 import { createQueryClient } from './api/queryClient'
 import styles from './board/ScheduleCard/ScheduleCard.module.css'
+import estilosTrabajo from './catalog/CatalogJob/CatalogJob.module.css'
 import { createHandlers } from './mocks/handlers'
 import { createSeed } from './mocks/seed'
 import { arrastrar, empezarArrastre, gestorActual, simularApisDeArrastre, soltarSobre } from './test/dnd'
@@ -537,6 +541,377 @@ describe('App: selección de un empleado', () => {
       await waitFor(() => expect(chips('Elena Díaz')).toHaveLength(1))
       await enReposo()
       esperarSinSeleccion()
+    })
+  })
+})
+
+describe('App: selección de un trabajo', () => {
+  // El último `h2` "Jobs": en teléfono el panel inferior tiene además el suyo.
+  const catalogo = () => screen.getAllByRole('heading', { level: 2, name: 'Jobs' }).at(-1)!.closest('section') as HTMLElement
+
+  /** Elemento del catálogo del trabajo `numero`. */
+  const trabajo = (numero: string) => within(catalogo()).getByText(numero).closest('li') as HTMLElement
+
+  /** Trabajos del catálogo marcados como seleccionados. */
+  const trabajosSeleccionados = () =>
+    Array.from(document.querySelectorAll('li[aria-current]')).flatMap((li) => li.textContent?.match(/J-\d{4}/)?.[0] ?? [])
+
+  /** Comprueba que las tarjetas de `numero` están resaltadas y todas las demás atenuadas. */
+  function esperarTarjetasDe(numero: string, cuantas: number) {
+    const tarjetas = screen.getAllByRole('article')
+    const delTrabajo = tarjetas.filter((tarjeta) => within(tarjeta).queryByText(numero))
+    expect(delTrabajo).toHaveLength(cuantas)
+    for (const tarjeta of tarjetas) {
+      const suya = delTrabajo.includes(tarjeta)
+      expect(tarjeta.classList.contains(styles.jobSelected)).toBe(suya)
+      expect(tarjeta.classList.contains(styles.jobDimmed)).toBe(!suya)
+    }
+  }
+
+  function esperarSinTrabajo() {
+    expect(trabajosSeleccionados()).toEqual([])
+    for (const tarjeta of screen.queryAllByRole('article')) {
+      expect(tarjeta).not.toHaveClass(styles.jobSelected)
+      expect(tarjeta).not.toHaveClass(styles.jobDimmed)
+    }
+  }
+
+  async function renderConCatalogo(ancho?: number, tarjetas?: number) {
+    await renderApp(ancho, tarjetas)
+    if ((ancho ?? 1280) >= 1280) await waitFor(() => expect(trabajo('J-1024')).toBeInTheDocument())
+  }
+
+  /** Selecciona "J-1024", con dos tarjetas el lunes. */
+  function seleccionarPintar() {
+    fireEvent.click(trabajo('J-1024'))
+    expect(trabajosSeleccionados()).toEqual(['J-1024'])
+  }
+
+  describe('seleccionar y deseleccionar', () => {
+    it('al abrir no hay ningún trabajo seleccionado', async () => {
+      await renderConCatalogo()
+
+      esperarSinTrabajo()
+    })
+
+    it('el click resalta sus tarjetas, atenúa las demás y quita "inUse" sin quitar data-in-use', async () => {
+      await renderConCatalogo()
+      expect(trabajo('J-1024')).toHaveClass(estilosTrabajo.inUse)
+
+      seleccionarPintar()
+
+      expect(trabajo('J-1024')).toHaveAttribute('aria-current', 'true')
+      expect(trabajo('J-1024')).not.toHaveClass(estilosTrabajo.inUse)
+      expect(trabajo('J-1024')).toHaveAttribute('data-in-use', 'true')
+      expect(trabajo('J-1019')).toHaveClass(estilosTrabajo.inUse)
+      esperarTarjetasDe('J-1024', 2)
+      for (const chip of document.querySelectorAll('article span[title]')) {
+        expect(chip).not.toHaveClass(styles.selected)
+        expect(chip).not.toHaveClass(styles.dimmed)
+      }
+    })
+
+    it('el click en otro trabajo cambia la selección', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      fireEvent.click(trabajo('J-1019'))
+
+      expect(trabajosSeleccionados()).toEqual(['J-1019'])
+      esperarTarjetasDe('J-1019', 1)
+    })
+
+    it('el segundo click en el mismo trabajo deselecciona', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      fireEvent.click(trabajo('J-1024'))
+
+      esperarSinTrabajo()
+      expect(trabajo('J-1024')).toHaveClass(estilosTrabajo.inUse)
+    })
+
+    it.each([
+      ['sin selección previa', () => {}],
+      ['con un trabajo seleccionado', seleccionarPintar],
+      ['con un empleado seleccionado', seleccionarAna],
+    ])(
+      'el click en un trabajo sin programar en la semana, %s, no lo selecciona y no deja nada seleccionado ni atenuado',
+      async (_caso, preparar) => {
+        await renderConCatalogo()
+        preparar()
+
+        fireEvent.click(trabajo('J-1031'))
+
+        esperarSinTrabajo()
+        esperarSinSeleccion()
+        expect(trabajo('J-1031')).not.toHaveAttribute('aria-current')
+        expect(trabajo('J-1024')).toHaveClass(estilosTrabajo.inUse)
+      },
+    )
+
+    it('elegir un empleado quita el trabajo seleccionado', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      seleccionarAna()
+
+      expect(seleccionadas()).toEqual([card('Ana López')])
+      esperarSinTrabajo()
+    })
+
+    it('elegir un trabajo quita el empleado seleccionado', async () => {
+      await renderConCatalogo()
+      seleccionarAna()
+
+      seleccionarPintar()
+
+      expect(card('Ana López')).not.toHaveAttribute('aria-current')
+      for (const chip of document.querySelectorAll('article span[title]')) {
+        expect(chip).not.toHaveClass(styles.selected)
+        expect(chip).not.toHaveClass(styles.dimmed)
+      }
+    })
+
+    it.each([
+      ['Enter', 'Enter'],
+      [' ', 'Space'],
+    ])('la tecla "%s" en el trabajo inicia el arrastre y no lo selecciona', async (key, code) => {
+      await renderConCatalogo()
+      const pintar = trabajo('J-1024')
+      await waitFor(() => expect(gestorActual().registry.draggables.get('job-7')).toBeDefined())
+
+      pintar.focus()
+      fireEvent.keyDown(pintar, { key, code })
+
+      await waitFor(() => expect(gestorActual().dragOperation.status.dragging).toBe(true))
+      expect(gestorActual().dragOperation.source?.id).toBe('job-7')
+      esperarSinTrabajo()
+      await act(async () => {
+        gestorActual().actions.stop({ canceled: true })
+      })
+      await waitFor(() => expect(gestorActual().dragOperation.status.idle).toBe(true))
+      esperarSinTrabajo()
+    })
+  })
+
+  describe('cambiar a una semana sin el trabajo seleccionado', () => {
+    it.each([
+      ['vacía', false],
+      ['con otros trabajos', true],
+    ])('en una semana %s se quita la selección y al volver no reaparece', async (_caso, conOtros) => {
+      // El martes 10 con "J-1019" (id 2).
+      if (conOtros) {
+        semilla.schedules.push({ ...semilla.schedules[2], jobSchedulesId: 10, date: '2026-11-10' })
+      }
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+      await waitFor(() => expect(trabajosSeleccionados()).toEqual([]))
+      await enReposo()
+      expect(screen.queryAllByRole('article')).toHaveLength(conOtros ? 1 : 0)
+      esperarSinTrabajo()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+      await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(4))
+      await enReposo()
+      esperarSinTrabajo()
+    })
+  })
+
+  describe('cambios que mantienen la selección', () => {
+    it('cambiar a una semana con ese trabajo, también mientras carga, y volver', async () => {
+      // El martes 10 con "J-1024" (id 7).
+      semilla.schedules.push({ ...semilla.schedules[1], jobSchedulesId: 10, date: '2026-11-10' })
+      await renderConCatalogo()
+      seleccionarPintar()
+      let liberar!: () => void
+      const retenida = new Promise<void>((resolve) => {
+        liberar = resolve
+      })
+      // Sin respuesta propia: al liberarla, la petición sigue hasta los manejadores de la semilla.
+      server.use(
+        http.get('*/v2/job-management/schedules', async () => {
+          await retenida
+        }),
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+      await waitFor(() => expect(screen.queryAllByRole('article')).toHaveLength(0))
+      expect(client.isFetching()).toBeGreaterThan(0)
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+
+      await act(async () => {
+        liberar()
+      })
+      await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1))
+      await enReposo()
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+      esperarTarjetasDe('J-1024', 1)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+      await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(4))
+      esperarTarjetasDe('J-1024', 2)
+    })
+
+    it('buscar (aunque oculte el trabajo) y marcar "Show done"', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+      const buscador = within(catalogo()).getByRole('searchbox', { name: 'Search jobs' })
+
+      fireEvent.change(buscador, { target: { value: '1031' } })
+      expect(within(catalogo()).queryByText('J-1024')).not.toBeInTheDocument()
+      esperarTarjetasDe('J-1024', 2)
+      fireEvent.change(buscador, { target: { value: '' } })
+      fireEvent.click(within(catalogo()).getByRole('checkbox', { name: 'Show done' }))
+
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+      esperarTarjetasDe('J-1024', 2)
+    })
+
+    it('abrir el detalle de una tarjeta atenuada y cerrarlo sin editar', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      fireEvent.click(tarjetasDelDia('Tue')[0])
+      const detalle = screen.getByRole('dialog', { name: /J-1019/ })
+      fireEvent.blur(within(detalle).getByLabelText('Comment'))
+      fireEvent.click(within(detalle).getByRole('button', { name: 'Close' }))
+
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+      esperarTarjetasDe('J-1024', 2)
+    })
+
+    it('que termine una mutación que ya estaba en curso', async () => {
+      await renderConCatalogo()
+      const liberar = retenerPublicacion()
+      fireEvent.click(publicado('Tue'))
+      await waitFor(() => expect(client.isMutating()).toBe(1))
+      seleccionarPintar()
+
+      await act(async () => {
+        liberar()
+      })
+      await enReposo()
+
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+      esperarTarjetasDe('J-1024', 2)
+    })
+
+    it('soltar el propio trabajo del catálogo donde no hace nada', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      await arrastrar('job-7', null)
+
+      expect(client.isMutating()).toBe(0)
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+    })
+
+    it('arrastrar un empleado: las tarjetas atenuadas lo aceptan sin dejar de estar en gris', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      await empezarArrastre('employee-6')
+
+      const martes = tarjetasDelDia('Tue')[0]
+      await waitFor(() => expect(martes).toHaveClass(styles.accepting))
+      expect(martes).toHaveClass(styles.jobDimmed)
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+      await soltarSobre(null)
+      expect(martes).not.toHaveClass(styles.accepting)
+    })
+  })
+
+  describe('una mutación deselecciona', () => {
+    it.each([
+      ['programar el propio trabajo seleccionado', 'job-7', 'day-2026-11-04', false],
+      ['programar otro trabajo del catálogo', 'job-14', 'day-2026-11-04', false],
+      ['asignar un empleado a una tarjeta atenuada', 'employee-6', 'card-4', false],
+      ['mover una tarjeta atenuada', 'schedule-3', 'day-2026-11-04', false],
+      ['copiar una tarjeta con Alt', 'schedule-1', 'day-2026-11-04', true],
+      ['quitar una tarjeta arrastrándola al catálogo', 'schedule-3', 'catalog', false],
+    ])('%s', async (_caso, origen, destino, altKey) => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      await arrastrar(origen, destino, { altKey })
+
+      await waitFor(() => expect(trabajosSeleccionados()).toEqual([]))
+      await enReposo()
+      esperarSinTrabajo()
+    })
+
+    it('publicar un día', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+
+      fireEvent.click(publicado('Tue'))
+
+      await waitFor(() => expect(trabajosSeleccionados()).toEqual([]))
+      await enReposo()
+      esperarSinTrabajo()
+    })
+
+    it('editar el comentario en el detalle', async () => {
+      await renderConCatalogo()
+      seleccionarPintar()
+      fireEvent.click(tarjetasDelDia('Mon')[0])
+      const comentario = within(screen.getByRole('dialog', { name: /J-1024/ })).getByLabelText('Comment')
+
+      fireEvent.change(comentario, { target: { value: 'Llevar andamio' } })
+      fireEvent.blur(comentario)
+
+      await waitFor(() => expect(trabajosSeleccionados()).toEqual([]))
+      await enReposo()
+      esperarSinTrabajo()
+    })
+
+    it('deshacer', async () => {
+      await renderConCatalogo()
+      await arrastrar('employee-6', 'card-4')
+      await screen.findByRole('button', { name: 'Undo' })
+      await enReposo()
+      seleccionarPintar()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+      await waitFor(() => expect(trabajosSeleccionados()).toEqual([]))
+      await enReposo()
+      esperarSinTrabajo()
+    })
+  })
+
+  describe('tablet (1100 px)', () => {
+    it('el cajón "Jobs" sigue abierto al seleccionar y al cerrarlo se mantiene la selección', async () => {
+      await renderConCatalogo(1100)
+      fireEvent.click(screen.getByRole('button', { name: 'Jobs' }))
+
+      seleccionarPintar()
+      const cajon = screen.getByRole('dialog', { name: 'Jobs' })
+      fireEvent.click(within(cajon).getByRole('button', { name: 'Close' }))
+
+      expect(screen.queryByRole('dialog', { name: 'Jobs' })).not.toBeInTheDocument()
+      esperarTarjetasDe('J-1024', 2)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Jobs' }))
+      expect(trabajosSeleccionados()).toEqual(['J-1024'])
+    })
+  })
+
+  describe('teléfono (390 px)', () => {
+    it('resalta en el día visible y también al cambiar de día', async () => {
+      await renderConCatalogo(390, 1)
+      fireEvent.click(screen.getByRole('button', { name: 'Jobs' }))
+      await waitFor(() => expect(trabajo('J-1024')).toBeInTheDocument())
+
+      seleccionarPintar()
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Jobs' })).getByRole('button', { name: 'Done' }))
+
+      esperarTarjetasDe('J-1024', 0)
+      fireEvent.click(screen.getByRole('button', { name: /^Mon/ }))
+      esperarTarjetasDe('J-1024', 2)
     })
   })
 })

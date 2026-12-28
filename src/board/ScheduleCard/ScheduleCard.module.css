@@ -21,6 +21,22 @@
   box-shadow: inset 3px 0 0 var(--hue-accent), var(--shadow-raised);
 }
 
+.jobSelected {
+  border-color: var(--hue-accent);
+  background: var(--hue-bg);
+}
+
+.card.jobDimmed,
+.jobDimmed .initials {
+  --hue-bg: var(--color-bg);
+  --hue-fg: var(--color-text-muted);
+  --hue-accent: var(--color-text-muted);
+}
+
+.jobDimmed:not(.accepting) {
+  opacity: 0.5;
+}
+
 .accepting {
   border-color: var(--color-accent);
 }

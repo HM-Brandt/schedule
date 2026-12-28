@@ -40,11 +40,15 @@ function App() {
   const [selectedScheduleId, setSelectedScheduleId] = useState<number | null>(null)
   const [fullNames, setFullNames] = useState(true)
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null)
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
   const mutating = useIsMutating()
   const [previousMutating, setPreviousMutating] = useState(mutating)
   if (mutating !== previousMutating) {
     setPreviousMutating(mutating)
-    if (mutating > previousMutating) setSelectedEmployeeId(null)
+    if (mutating > previousMutating) {
+      setSelectedEmployeeId(null)
+      setSelectedJobId(null)
+    }
   }
 
   const employeesById = useMemo(
@@ -53,6 +57,7 @@ function App() {
   )
   const byDay = useMemo(() => schedulesByDay(schedules.data ?? [], week.days), [schedules.data, week.days])
   const counts = useMemo(() => jobWeekCounts(schedules.data ?? []), [schedules.data])
+  if (schedules.data && selectedJobId !== null && !counts.has(selectedJobId)) setSelectedJobId(null)
   const absencesOfDay = useMemo(() => absencesByDay(absences.data ?? [], week.days), [absences.data, week.days])
   const publishedByDay = useMemo(
     () => Object.fromEntries((publishedDays.data ?? []).map((day) => [day.date, day])),
@@ -122,9 +127,19 @@ function App() {
       onOpenSchedule={openSchedule}
       fullNames={fullNames}
       selectedEmployeeId={selectedEmployeeId}
+      selectedJobId={selectedJobId}
     />
   )
-  const catalog = <JobCatalog counts={counts} />
+  const catalog = (
+    <JobCatalog
+      counts={counts}
+      selectedJobId={selectedJobId}
+      onSelectJob={(id) => {
+        setSelectedJobId(id === selectedJobId ? null : id)
+        setSelectedEmployeeId(null)
+      }}
+    />
+  )
   const employeePanel = (
     <EmployeePanel
       employees={employees.data ?? []}
@@ -135,7 +150,10 @@ function App() {
       today={week.today}
       hours={hours.data}
       selectedEmployeeId={selectedEmployeeId}
-      onSelectEmployee={(id) => setSelectedEmployeeId(id === selectedEmployeeId ? null : id)}
+      onSelectEmployee={(id) => {
+        setSelectedEmployeeId(id === selectedEmployeeId ? null : id)
+        setSelectedJobId(null)
+      }}
     />
   )
 
@@ -192,6 +210,7 @@ function App() {
                 onAssignSchedule={setAssigning}
                 published={publishedByDay[visible.day]}
                 selectedEmployeeId={selectedEmployeeId}
+                selectedJobId={selectedJobId}
               />
               <div className={styles.bar}>
                 <button type="button" className={styles.barButton} onClick={() => setSheet('jobs')}>

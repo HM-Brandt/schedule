@@ -319,6 +319,59 @@ describe('ScheduleCard', () => {
     })
   })
 
+  describe('trabajo seleccionado', () => {
+    // La programación de `programacion()` es del trabajo con id 7.
+    function renderCon(selectedJobId: number | null | undefined, onOpen?: (schedule: Schedule) => void) {
+      render(
+        <ScheduleCard schedule={programacion()} employeesById={EMPLEADOS} selectedJobId={selectedJobId} onOpen={onOpen} />,
+      )
+      return screen.getByRole('article')
+    }
+
+    it('la tarjeta del trabajo seleccionado lleva "jobSelected" y no "jobDimmed"', () => {
+      const tarjeta = renderCon(7)
+
+      expect(styles.jobSelected).toBeTruthy()
+      expect(tarjeta).toHaveClass(styles.jobSelected)
+      expect(tarjeta).not.toHaveClass(styles.jobDimmed)
+    })
+
+    it('la tarjeta de otro trabajo lleva "jobDimmed" y no "jobSelected"', () => {
+      const tarjeta = renderCon(2)
+
+      expect(styles.jobDimmed).toBeTruthy()
+      expect(tarjeta).toHaveClass(styles.jobDimmed)
+      expect(tarjeta).not.toHaveClass(styles.jobSelected)
+    })
+
+    it.each([null, undefined])('con selectedJobId=%s no lleva ninguna de las dos', (selectedJobId) => {
+      const tarjeta = renderCon(selectedJobId)
+
+      expect(tarjeta).not.toHaveClass(styles.jobSelected)
+      expect(tarjeta).not.toHaveClass(styles.jobDimmed)
+    })
+
+    it.each([7, 2])('con selectedJobId=%s los chips conservan su tono y no llevan clases de empleado', (selectedJobId) => {
+      renderCon(selectedJobId)
+
+      for (const [nombre, id] of [['Ana López', 3], ['Luis Martínez', 5]] as const) {
+        const chip = screen.getByTitle(nombre)
+        expect(chip).toHaveAttribute('data-hue', String(employeeHue(id)))
+        expect(chip).not.toHaveClass(styles.selected)
+        expect(chip).not.toHaveClass(styles.dimmed)
+      }
+    })
+
+    it('una tarjeta atenuada se sigue pudiendo abrir', () => {
+      const onOpen = vi.fn()
+      const tarjeta = renderCon(2, onOpen)
+
+      fireEvent.click(tarjeta)
+
+      expect(onOpen).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('arrastre', () => {
     /** Monta la tarjeta dentro de un proveedor de arrastre y devuelve el aviso de inicio de arrastre. */
     function renderArrastrable(schedule: Schedule) {

@@ -9,7 +9,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../../api/queryClient'
 import { jobHue } from '../../lib/colors'
 import { createHandlers } from '../../mocks/handlers'
@@ -41,10 +41,13 @@ afterAll(() => {
   server.close()
 })
 
-function renderCatalogo(counts = new Map<number, number>()) {
+function renderCatalogo(
+  counts = new Map<number, number>(),
+  props: { selectedJobId?: number | null; onSelectJob?: (jobId: number) => void } = {},
+) {
   return render(
     <QueryClientProvider client={client}>
-      <JobCatalog counts={counts} />
+      <JobCatalog counts={counts} {...props} />
     </QueryClientProvider>,
   )
 }
@@ -65,6 +68,45 @@ function trabajo(numero: string): HTMLElement {
 }
 
 describe('JobCatalog', () => {
+  describe('trabajo seleccionado', () => {
+    const marcados = () => elementos().filter((elemento) => elemento.hasAttribute('aria-current'))
+
+    it('marca solo el trabajo de selectedJobId', async () => {
+      renderCatalogo(new Map(), { selectedJobId: 7 })
+
+      await waitFor(() => expect(elementos()).toHaveLength(29))
+      expect(marcados()).toEqual([trabajo('J-1024')])
+    })
+
+    it.each([null, undefined])('con selectedJobId=%s no marca ninguno', async (selectedJobId) => {
+      renderCatalogo(new Map(), { selectedJobId })
+
+      await waitFor(() => expect(elementos()).toHaveLength(29))
+      expect(marcados()).toHaveLength(0)
+    })
+
+    it('el click en un trabajo avisa con su id', async () => {
+      const onSelectJob = vi.fn()
+      renderCatalogo(new Map(), { onSelectJob })
+      await waitFor(() => expect(elementos()).toHaveLength(29))
+
+      fireEvent.click(trabajo('J-1031'))
+
+      expect(onSelectJob.mock.calls).toEqual([[14]])
+    })
+
+    it('buscar otro trabajo y volver mantiene la marca', async () => {
+      renderCatalogo(new Map(), { selectedJobId: 7 })
+      await waitFor(() => expect(elementos()).toHaveLength(29))
+
+      buscar('1031')
+      expect(marcados()).toHaveLength(0)
+      buscar('')
+
+      expect(marcados()).toEqual([trabajo('J-1024')])
+    })
+  })
+
   it('muestra el título "Jobs" y la búsqueda con etiqueta y texto de ayuda "Search jobs"', () => {
     renderCatalogo()
 
