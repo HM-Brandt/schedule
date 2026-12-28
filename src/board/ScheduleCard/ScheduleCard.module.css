@@ -181,6 +181,16 @@
   color: var(--hue-fg);
 }
 
+.selected {
+  background: var(--hue-fg);
+  color: var(--color-accent-contrast);
+}
+
+.dimmed {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
 .names {
   display: flex;
   flex-direction: column;

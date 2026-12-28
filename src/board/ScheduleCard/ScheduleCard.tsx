@@ -10,7 +10,17 @@ import styles from './ScheduleCard.module.css'
 
 const MAX_INITIALS = 4
 
-function EmployeeChip({ employee, scheduleId, label }: { employee: Employee; scheduleId: number; label: string }) {
+function EmployeeChip({
+  employee,
+  scheduleId,
+  label,
+  selectedEmployeeId,
+}: {
+  employee: Employee
+  scheduleId: number
+  label: string
+  selectedEmployeeId: number | null
+}) {
   const { ref } = useDraggable({
     id: `employee-${employee.employeesId}-in-${scheduleId}`,
     type: 'employee',
@@ -19,7 +29,17 @@ function EmployeeChip({ employee, scheduleId, label }: { employee: Employee; sch
   })
 
   return (
-    <span ref={ref} className={styles.initials} title={fullName(employee)} data-hue={employeeHue(employee.employeesId)}>
+    <span
+      ref={ref}
+      className={[
+        styles.initials,
+        selectedEmployeeId !== null && (selectedEmployeeId === employee.employeesId ? styles.selected : styles.dimmed),
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      title={fullName(employee)}
+      data-hue={employeeHue(employee.employeesId)}
+    >
       {label}
     </span>
   )
@@ -32,6 +52,7 @@ export function ScheduleCard({
   onAssign,
   blockEmployeeDrop,
   fullNames,
+  selectedEmployeeId = null,
 }: {
   schedule: Schedule
   employeesById: Map<number, Employee>
@@ -39,10 +60,13 @@ export function ScheduleCard({
   onAssign?: (schedule: Schedule) => void
   blockEmployeeDrop?: boolean
   fullNames?: boolean
+  selectedEmployeeId?: number | null
 }) {
   const employees = schedule.employeesIds.flatMap((id) => employeesById.get(id) ?? [])
-  const visible = fullNames ? employees : employees.slice(0, MAX_INITIALS)
-  const hidden = employees.slice(visible.length)
+  const visible = employees.filter(
+    (employee, index) => fullNames || index < MAX_INITIALS || employee.employeesId === selectedEmployeeId,
+  )
+  const hidden = employees.filter((employee) => !visible.includes(employee))
   const label = fullNames ? fullName : initials
   const { ref: dragRef } = useDraggable({
     id: `schedule-${schedule.jobSchedulesId}`,
@@ -134,6 +158,7 @@ export function ScheduleCard({
                 employee={employee}
                 scheduleId={schedule.jobSchedulesId}
                 label={label(employee)}
+                selectedEmployeeId={selectedEmployeeId}
               />
             ),
           )}

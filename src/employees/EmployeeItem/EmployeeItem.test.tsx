@@ -8,8 +8,8 @@
 //
 // jsdom no calcula la disposición: aquí se comprueban el orden y las clases, y las medidas reales
 // están en el e2e `recuadros-a-todo-el-ancho.spec.ts`.
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import type { AbsenceType, Employee, IsoDate } from '../../api/types'
 import { employeeHue } from '../../lib/colors'
 import { simularApisDeArrastre } from '../../test/dnd'
@@ -160,6 +160,45 @@ describe('EmployeeItem', () => {
       const { tarjeta } = renderEmpleado()
 
       expect(tarjeta).not.toHaveAttribute('data-absent')
+    })
+  })
+
+  describe('selección', () => {
+    function renderSeleccionable(props: { selected?: boolean; onSelect?: () => void }) {
+      render(
+        <ul>
+          <EmployeeItem employee={ANA} days={DIAS} today={HOY} load={undefined} hours={undefined} {...props} />
+        </ul>,
+      )
+      return screen.getByRole('listitem')
+    }
+
+    it('seleccionada lleva aria-current="true"', () => {
+      expect(renderSeleccionable({ selected: true })).toHaveAttribute('aria-current', 'true')
+    })
+
+    it.each([false, undefined])('con selected=%s no lleva aria-current', (selected) => {
+      expect(renderSeleccionable({ selected })).not.toHaveAttribute('aria-current')
+    })
+
+    it('cada click llama a onSelect, también sobre su contenido', () => {
+      const onSelect = vi.fn()
+      const tarjeta = renderSeleccionable({ onSelect })
+
+      fireEvent.click(tarjeta)
+      fireEvent.click(within(tarjeta).getByText('Ana López'))
+
+      expect(onSelect).toHaveBeenCalledTimes(2)
+    })
+
+    it('Enter y Espacio no llaman a onSelect', () => {
+      const onSelect = vi.fn()
+      const tarjeta = renderSeleccionable({ onSelect })
+
+      fireEvent.keyDown(tarjeta, { key: 'Enter', code: 'Enter' })
+      fireEvent.keyDown(tarjeta, { key: ' ', code: 'Space' })
+
+      expect(onSelect).not.toHaveBeenCalled()
     })
   })
 })

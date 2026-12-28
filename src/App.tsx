@@ -1,3 +1,4 @@
+import { useIsMutating } from '@tanstack/react-query'
 import { BriefcaseBusiness, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import styles from './App.module.css'
@@ -38,6 +39,13 @@ function App() {
   const publishedDays = usePublishedDays(week.from, week.to)
   const [selectedScheduleId, setSelectedScheduleId] = useState<number | null>(null)
   const [fullNames, setFullNames] = useState(true)
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null)
+  const mutating = useIsMutating()
+  const [previousMutating, setPreviousMutating] = useState(mutating)
+  if (mutating !== previousMutating) {
+    setPreviousMutating(mutating)
+    if (mutating > previousMutating) setSelectedEmployeeId(null)
+  }
 
   const employeesById = useMemo(
     () => new Map((employees.data ?? []).map((employee) => [employee.employeesId, employee])),
@@ -113,6 +121,7 @@ function App() {
       employeesById={employeesById}
       onOpenSchedule={openSchedule}
       fullNames={fullNames}
+      selectedEmployeeId={selectedEmployeeId}
     />
   )
   const catalog = <JobCatalog counts={counts} />
@@ -125,6 +134,8 @@ function App() {
       days={week.days}
       today={week.today}
       hours={hours.data}
+      selectedEmployeeId={selectedEmployeeId}
+      onSelectEmployee={(id) => setSelectedEmployeeId(id === selectedEmployeeId ? null : id)}
     />
   )
 
@@ -180,6 +191,7 @@ function App() {
                 onOpenSchedule={openSchedule}
                 onAssignSchedule={setAssigning}
                 published={publishedByDay[visible.day]}
+                selectedEmployeeId={selectedEmployeeId}
               />
               <div className={styles.bar}>
                 <button type="button" className={styles.barButton} onClick={() => setSheet('jobs')}>

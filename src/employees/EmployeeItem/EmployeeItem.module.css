@@ -14,6 +14,11 @@
   -webkit-touch-callout: none;
 }
 
+.employee[aria-current] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
 .employee[data-absent] {
   opacity: 0.5;
 }

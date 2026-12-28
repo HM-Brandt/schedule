@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Absence, Employee, IsoDate, Schedule } from '../../api/types'
 import { employeeHue } from '../../lib/colors'
 import { createSeed } from '../../mocks/seed'
@@ -69,6 +69,57 @@ describe('EmployeePanel', () => {
     renderPanel([ANA])
 
     expect(screen.getByRole('heading', { level: 2, name: 'Employees' })).toBeInTheDocument()
+  })
+
+  describe('selección', () => {
+    const MARTA: Employee = empleado(1, 'Marta', 'Gómez', 'Supervisor')
+
+    function renderSeleccion(selectedEmployeeId: number | null, onSelectEmployee = vi.fn()) {
+      render(
+        <EmployeePanel
+          employees={[MARTA, ANA]}
+          error={null}
+          schedules={[]}
+          absences={[]}
+          days={DIAS}
+          today={HOY}
+          hours={undefined}
+          selectedEmployeeId={selectedEmployeeId}
+          onSelectEmployee={onSelectEmployee}
+        />,
+      )
+      return { lista: screen.getByRole('list'), onSelectEmployee }
+    }
+
+    it('marca con aria-current solo la card del seleccionado', () => {
+      const { lista } = renderSeleccion(3)
+
+      expect(fila(lista, 'Ana López')).toHaveAttribute('aria-current', 'true')
+      expect(fila(lista, 'Marta Gómez')).not.toHaveAttribute('aria-current')
+    })
+
+    it('sin seleccionado ninguna card lleva aria-current', () => {
+      const { lista } = renderSeleccion(null)
+
+      expect(lista.querySelector('[aria-current]')).toBeNull()
+    })
+
+    it('el click en una card avisa con el id de ese empleado, también si ya está seleccionado', () => {
+      const { lista, onSelectEmployee } = renderSeleccion(3)
+
+      fireEvent.click(fila(lista, 'Marta Gómez'))
+      fireEvent.click(fila(lista, 'Ana López'))
+
+      expect(onSelectEmployee.mock.calls).toEqual([[1], [3]])
+    })
+
+    it('sin las props de selección el click no falla ni marca la card', () => {
+      const { lista } = renderPanel([ANA])
+
+      fireEvent.click(fila(lista, 'Ana López'))
+
+      expect(fila(lista, 'Ana López')).not.toHaveAttribute('aria-current')
+    })
   })
 
   describe('horas trabajadas de la semana', () => {
