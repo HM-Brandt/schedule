@@ -161,6 +161,8 @@ test.describe('escritorio, 1280 px', () => {
   test('recorrido completo: marcar, cancelar, copiar y mover con ausentes, bloquear asignaciones, quitar la ausencia y deshacer', async ({
     page,
   }) => {
+    // El recorrido es largo: con la suite en paralelo supera los 30 s por defecto.
+    test.slow()
     await abrir(page, 4)
     const lunes = tarjetasDe(page, 'Mon')
     const martes = tarjetasDe(page, 'Tue')

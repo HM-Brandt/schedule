@@ -14,6 +14,7 @@ import { employeeHue, jobHue } from '../../lib/colors'
 import { createSeed } from '../../mocks/seed'
 import { simularApisDeArrastre } from '../../test/dnd'
 import { ScheduleCard } from './ScheduleCard'
+import styles from './ScheduleCard.module.css'
 
 simularApisDeArrastre()
 
@@ -230,6 +231,144 @@ describe('ScheduleCard', () => {
       expect(filaDeIniciales.children).toHaveLength(5)
       expect(within(filaDeIniciales).getByText('+2')).toBeInTheDocument()
       expect(iconoComentario(tarjeta)).not.toBeNull()
+    })
+  })
+
+  describe('empleado seleccionado', () => {
+    function renderCon(selectedEmployeeId: number | null | undefined, ids: number[], fullNames = false, mapa = EMPLEADOS) {
+      render(
+        <ScheduleCard
+          schedule={programacion({ employeesIds: ids })}
+          employeesById={mapa}
+          fullNames={fullNames}
+          selectedEmployeeId={selectedEmployeeId}
+        />,
+      )
+      return screen.getByRole('article')
+    }
+
+    const textos = (tarjeta: HTMLElement) =>
+      Array.from(tarjeta.querySelectorAll('span[title]')).map((elemento) => elemento.textContent)
+
+    it('el chip del seleccionado lleva "selected" y los demás "dimmed"', () => {
+      renderCon(3, [3, 5])
+
+      expect(screen.getByTitle('Ana López')).toHaveClass(styles.selected)
+      expect(screen.getByTitle('Ana López')).not.toHaveClass(styles.dimmed)
+      expect(screen.getByTitle('Luis Martínez')).toHaveClass(styles.dimmed)
+      expect(screen.getByTitle('Luis Martínez')).not.toHaveClass(styles.selected)
+    })
+
+    it('con un seleccionado que no está en la tarjeta todos quedan en "dimmed"', () => {
+      renderCon(1, [3, 5])
+
+      expect(screen.getByTitle('Ana López')).toHaveClass(styles.dimmed)
+      expect(screen.getByTitle('Luis Martínez')).toHaveClass(styles.dimmed)
+    })
+
+    it.each([null, undefined])('con selectedEmployeeId=%s ningún chip lleva las clases', (seleccionado) => {
+      renderCon(seleccionado, [3, 5])
+
+      for (const nombre of ['Ana López', 'Luis Martínez']) {
+        expect(screen.getByTitle(nombre)).not.toHaveClass(styles.selected)
+        expect(screen.getByTitle(nombre)).not.toHaveClass(styles.dimmed)
+      }
+    })
+
+    it('un inactivo asignado se sigue mostrando con su estilo gris y nunca como seleccionado', () => {
+      const conPedroInactivo = new Map(EMPLEADOS).set(4, { ...EMPLEADOS.get(4)!, status: 'Terminated' })
+
+      renderCon(3, [3, 4], false, conPedroInactivo)
+
+      const pedro = screen.getByTitle('Pedro Sánchez (inactive)')
+      expect(pedro).toHaveClass(styles.inactive)
+      expect(pedro).not.toHaveClass(styles.selected)
+    })
+
+    it('si quedaría dentro del "+N" se muestra su chip y el "+N" y su title lo descuentan', () => {
+      const tarjeta = renderCon(5, [1, 2, 3, 4, 5, 6])
+
+      expect(textos(tarjeta)).toEqual(['MG', 'JP', 'AL', 'PS', 'LM', '+1'])
+      expect(screen.getByTitle('Luis Martínez')).toHaveClass(styles.selected)
+      expect(screen.getByText('+1')).toHaveAttribute('title', 'Elena Díaz')
+    })
+
+    it('si era el único oculto no hay "+N"', () => {
+      const tarjeta = renderCon(5, [1, 2, 3, 4, 5])
+
+      expect(textos(tarjeta)).toEqual(['MG', 'JP', 'AL', 'PS', 'LM'])
+      expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['está entre los cuatro primeros', 1],
+      ['no está en la tarjeta', 8],
+    ])('si el seleccionado %s el "+N" no cambia', (_caso, seleccionado) => {
+      const tarjeta = renderCon(seleccionado, [1, 2, 3, 4, 5, 6])
+
+      expect(textos(tarjeta)).toEqual(['MG', 'JP', 'AL', 'PS', '+2'])
+      expect(screen.getByText('+2')).toHaveAttribute('title', 'Luis Martínez, Elena Díaz')
+    })
+
+    it('con nombres completos se muestran todos, cada uno una vez, sin "+N"', () => {
+      const tarjeta = renderCon(5, [1, 2, 3, 4, 5, 6], true)
+
+      expect(textos(tarjeta)).toHaveLength(6)
+      expect(screen.getByTitle('Luis Martínez')).toHaveClass(styles.selected)
+      expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('trabajo seleccionado', () => {
+    // La programación de `programacion()` es del trabajo con id 7.
+    function renderCon(selectedJobId: number | null | undefined, onOpen?: (schedule: Schedule) => void) {
+      render(
+        <ScheduleCard schedule={programacion()} employeesById={EMPLEADOS} selectedJobId={selectedJobId} onOpen={onOpen} />,
+      )
+      return screen.getByRole('article')
+    }
+
+    it('la tarjeta del trabajo seleccionado lleva "jobSelected" y no "jobDimmed"', () => {
+      const tarjeta = renderCon(7)
+
+      expect(styles.jobSelected).toBeTruthy()
+      expect(tarjeta).toHaveClass(styles.jobSelected)
+      expect(tarjeta).not.toHaveClass(styles.jobDimmed)
+    })
+
+    it('la tarjeta de otro trabajo lleva "jobDimmed" y no "jobSelected"', () => {
+      const tarjeta = renderCon(2)
+
+      expect(styles.jobDimmed).toBeTruthy()
+      expect(tarjeta).toHaveClass(styles.jobDimmed)
+      expect(tarjeta).not.toHaveClass(styles.jobSelected)
+    })
+
+    it.each([null, undefined])('con selectedJobId=%s no lleva ninguna de las dos', (selectedJobId) => {
+      const tarjeta = renderCon(selectedJobId)
+
+      expect(tarjeta).not.toHaveClass(styles.jobSelected)
+      expect(tarjeta).not.toHaveClass(styles.jobDimmed)
+    })
+
+    it.each([7, 2])('con selectedJobId=%s los chips conservan su tono y no llevan clases de empleado', (selectedJobId) => {
+      renderCon(selectedJobId)
+
+      for (const [nombre, id] of [['Ana López', 3], ['Luis Martínez', 5]] as const) {
+        const chip = screen.getByTitle(nombre)
+        expect(chip).toHaveAttribute('data-hue', String(employeeHue(id)))
+        expect(chip).not.toHaveClass(styles.selected)
+        expect(chip).not.toHaveClass(styles.dimmed)
+      }
+    })
+
+    it('una tarjeta atenuada se sigue pudiendo abrir', () => {
+      const onOpen = vi.fn()
+      const tarjeta = renderCon(2, onOpen)
+
+      fireEvent.click(tarjeta)
+
+      expect(onOpen).toHaveBeenCalledTimes(1)
     })
   })
 

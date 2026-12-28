@@ -14,6 +14,8 @@ export function WeekBoard({
   onOpenSchedule,
   onAssignSchedule,
   fullNames,
+  selectedEmployeeId,
+  selectedJobId,
 }: {
   days: IsoDate[]
   today: IsoDate
@@ -24,6 +26,8 @@ export function WeekBoard({
   onOpenSchedule?: (schedule: Schedule) => void
   onAssignSchedule?: (schedule: Schedule) => void
   fullNames?: boolean
+  selectedEmployeeId?: number | null
+  selectedJobId?: number | null
 }) {
   const isCollapsed = (day: IsoDate) =>
     fullNames && isWeekend(day) && schedulesByDay[day].length === 0 && absencesByDay[day].length === 0
@@ -44,6 +48,8 @@ export function WeekBoard({
           published={publishedByDay?.[day]}
           fullNames={fullNames}
           collapsed={isCollapsed(day)}
+          selectedEmployeeId={selectedEmployeeId}
+          selectedJobId={selectedJobId}
         />
       ))}
     </div>

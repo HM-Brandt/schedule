@@ -3,19 +3,20 @@
 // Cada trabajo muestra en su primera línea el punto de color, el número, el nombre y, si está en
 // uso, "xN"; debajo, en letra pequeña y una sola línea, su dirección. Si la dirección viene vacía no
 // hay segunda línea. El `title` es "número nombre" y, si hay dirección, la añade en otra línea.
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import type { Job } from '../../api/types'
 import { trabajo } from '../../test/fabricas'
 import { CatalogJob } from './CatalogJob'
+import styles from './CatalogJob.module.css'
 
 const PINTAR: Job = { ...trabajo(7, 'J-1024', 'Pintar oficina'), address: 'Calle Mayor 1, Madrid' }
 const SIN_DIRECCION: Job = { ...PINTAR, address: '' }
 
-function renderTrabajo(job: Job, count = 0) {
+function renderTrabajo(job: Job, count = 0, props: { selected?: boolean; onSelect?: () => void } = {}) {
   render(
     <ul>
-      <CatalogJob job={job} count={count} />
+      <CatalogJob job={job} count={count} {...props} />
     </ul>,
   )
   return screen.getByRole('listitem')
@@ -25,6 +26,42 @@ function renderTrabajo(job: Job, count = 0) {
 const antesQue = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 describe('CatalogJob', () => {
+  describe('selección', () => {
+    it.each([undefined, false])('con selected=%s no lleva aria-current y, en uso, lleva "inUse"', (selected) => {
+      const elemento = renderTrabajo(PINTAR, 2, { selected })
+
+      expect(styles.inUse).toBeTruthy()
+      expect(elemento).not.toHaveAttribute('aria-current')
+      expect(elemento).toHaveClass(styles.inUse)
+    })
+
+    it('seleccionado lleva aria-current="true" y no lleva "inUse", pero mantiene data-in-use y el contador', () => {
+      const elemento = renderTrabajo(PINTAR, 2, { selected: true })
+
+      expect(elemento).toHaveAttribute('aria-current', 'true')
+      expect(elemento).not.toHaveClass(styles.inUse)
+      expect(elemento).toHaveAttribute('data-in-use', 'true')
+      expect(within(elemento).getByText('x2')).toBeInTheDocument()
+    })
+
+    it('el click avisa una vez con onSelect', () => {
+      const onSelect = vi.fn()
+      const elemento = renderTrabajo(PINTAR, 0, { onSelect })
+
+      fireEvent.click(within(elemento).getByText('Pintar oficina'))
+
+      expect(onSelect).toHaveBeenCalledTimes(1)
+    })
+
+    it('sin onSelect el click no hace nada', () => {
+      const elemento = renderTrabajo(PINTAR)
+
+      fireEvent.click(elemento)
+
+      expect(elemento).not.toHaveAttribute('aria-current')
+    })
+  })
+
   describe('dirección', () => {
     it('muestra la dirección del trabajo en su propio elemento', () => {
       const elemento = renderTrabajo(PINTAR)

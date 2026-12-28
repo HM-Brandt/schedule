@@ -8,7 +8,15 @@ import { filterJobs } from '../../lib/jobs'
 import { CatalogJob } from '../CatalogJob'
 import styles from './JobCatalog.module.css'
 
-export function JobCatalog({ counts }: { counts: Map<number, number> }) {
+export function JobCatalog({
+  counts,
+  selectedJobId,
+  onSelectJob,
+}: {
+  counts: Map<number, number>
+  selectedJobId?: number | null
+  onSelectJob?: (jobId: number) => void
+}) {
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
   const jobs = useJobs()
@@ -45,7 +53,13 @@ export function JobCatalog({ counts }: { counts: Map<number, number> }) {
       {jobs.data && visible.length === 0 && <p className={styles.empty}>No jobs found</p>}
       <ul className={styles.list}>
         {visible.map((job) => (
-          <CatalogJob key={job.jobsId} job={job} count={counts.get(job.jobsId) ?? 0} />
+          <CatalogJob
+            key={job.jobsId}
+            job={job}
+            count={counts.get(job.jobsId) ?? 0}
+            selected={job.jobsId === selectedJobId}
+            onSelect={() => onSelectJob?.(job.jobsId)}
+          />
         ))}
       </ul>
     </section>

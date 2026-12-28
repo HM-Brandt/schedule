@@ -25,6 +25,8 @@ export function DayColumn({
   published,
   fullNames,
   collapsed,
+  selectedEmployeeId,
+  selectedJobId,
 }: {
   date: IsoDate
   isToday: boolean
@@ -36,6 +38,8 @@ export function DayColumn({
   published?: PublishedDay
   fullNames?: boolean
   collapsed?: boolean
+  selectedEmployeeId?: number | null
+  selectedJobId?: number | null
 }) {
   const { ref, isDropTarget } = useDroppable({ id: `day-${date}`, type: 'day', accept: ACCEPTS.day, data: { kind: 'day', date } })
   const accepting = useAcceptsDrag('day')
@@ -86,6 +90,8 @@ export function DayColumn({
             onAssign={onAssignSchedule}
             blockEmployeeDrop={blockEmployeeDrop}
             fullNames={fullNames}
+            selectedEmployeeId={selectedEmployeeId}
+            selectedJobId={selectedJobId}
           />
         ))}
       </div>

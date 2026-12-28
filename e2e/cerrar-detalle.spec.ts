@@ -37,6 +37,8 @@ test('el icono de comentario queda en la fila del número, en la esquina superio
   const pintar = tarjeta(page, 'Mon', '07:00')
   const icono = pintar.getByLabel('Comment: Llevar escalera')
   await expect(icono).toBeVisible()
+  // Termina la animación de entrada de la tarjeta antes de medir.
+  await expect(pintar).toHaveCSS('opacity', '1')
 
   const numero = await medir(pintar.getByText('J-1024', { exact: true }))
   const caja = await medir(icono)

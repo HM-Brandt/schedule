@@ -15,6 +15,8 @@ export function EmployeePanel({
   days,
   today,
   hours,
+  selectedEmployeeId,
+  onSelectEmployee,
 }: {
   employees: Employee[]
   error: Error | null
@@ -23,6 +25,8 @@ export function EmployeePanel({
   days: IsoDate[]
   today: IsoDate
   hours: Map<number, number> | undefined
+  selectedEmployeeId?: number | null
+  onSelectEmployee?: (employeeId: number) => void
 }) {
   const counts = useMemo(() => employeeDayCounts(schedules), [schedules])
   const lookup = useMemo(() => absenceLookup(absences), [absences])
@@ -65,6 +69,8 @@ export function EmployeePanel({
               absences={lookup.get(employee.employeesId)}
               hours={hours ? (hours.get(employee.employeesId) ?? 0) : undefined}
               absenceType={filter.day ? lookup.get(employee.employeesId)?.get(filter.day)?.absenceType : undefined}
+              selected={employee.employeesId === selectedEmployeeId}
+              onSelect={() => onSelectEmployee?.(employee.employeesId)}
             />
           ))}
       </ul>

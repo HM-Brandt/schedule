@@ -13,6 +13,8 @@ export function EmployeeItem({
   absences,
   hours,
   absenceType,
+  selected,
+  onSelect,
 }: {
   employee: Employee
   days: IsoDate[]
@@ -21,6 +23,8 @@ export function EmployeeItem({
   absences?: Map<IsoDate, Absence>
   hours: number | undefined
   absenceType?: AbsenceType
+  selected?: boolean
+  onSelect?: () => void
 }) {
   const { ref } = useDraggable({
     id: `employee-${employee.employeesId}`,
@@ -29,7 +33,14 @@ export function EmployeeItem({
   })
 
   return (
-    <li ref={ref} role="listitem" className={styles.employee} data-absent={absenceType !== undefined || undefined}>
+    <li
+      ref={ref}
+      role="listitem"
+      className={styles.employee}
+      data-absent={absenceType !== undefined || undefined}
+      aria-current={selected || undefined}
+      onClick={onSelect}
+    >
       <span className={styles.initials} data-hue={employeeHue(employee.employeesId)}>
         {initials(employee)}
       </span>
