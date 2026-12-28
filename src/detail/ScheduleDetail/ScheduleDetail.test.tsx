@@ -121,8 +121,8 @@ const tarjeta = (nombre: string, texto: string) =>
 const horasDelDia = (nombre: string) =>
   tarjetasDelDia(nombre).map((elemento) => elemento.textContent?.match(/\d{2}:\d{2}/)?.[0])
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (elemento: HTMLElement) =>
+/** Nombres completos de los empleados de una tarjeta, en orden. */
+const nombresEnTarjeta = (elemento: HTMLElement) =>
   Array.from(elemento.querySelectorAll('span[title]:not([aria-label^="Comment:"])')).map((item) => item.textContent)
 
 /** Pulsa la tarjeta y devuelve el panel de detalle que abre. */
@@ -188,8 +188,8 @@ describe('ScheduleDetail', () => {
 
       await waitFor(() => expect(horasDelDia('Mon')).toEqual(['08:00', '10:30']))
       // La de las 10:30 es la editada: conserva a Ana y Luis.
-      expect(iniciales(tarjetasDelDia('Mon')[1])).toEqual(['AL', 'LM'])
-      expect(iniciales(tarjetasDelDia('Mon')[0])).toEqual(['AL'])
+      expect(nombresEnTarjeta(tarjetasDelDia('Mon')[1])).toEqual(['Ana López', 'Luis Martínez'])
+      expect(nombresEnTarjeta(tarjetasDelDia('Mon')[0])).toEqual(['Ana López'])
       await waitFor(() =>
         expect(peticiones).toEqual([{ metodo: 'PATCH', ruta: '/v2/job-management/schedules/1', cuerpo: { startTime: '10:30' } }]),
       )
@@ -378,7 +378,7 @@ describe('ScheduleDetail', () => {
     await waitFor(() => expect(tarjetasDelDia('Thu')).toHaveLength(2))
     const movida = tarjeta('Thu', 'J-1024')
     expect(movida).toHaveTextContent('07:00')
-    expect(iniciales(movida)).toEqual(['AL', 'LM'])
+    expect(nombresEnTarjeta(movida)).toEqual(['Ana López', 'Luis Martínez'])
     expect(horasDelDia('Mon')).toEqual(['08:00'])
     await waitFor(() =>
       expect(peticiones).toEqual([
@@ -414,7 +414,7 @@ describe('ScheduleDetail', () => {
 
       fireEvent.click(within(detalle).getByRole('button', { name: 'Remove Ana López' }))
 
-      await waitFor(() => expect(iniciales(tarjeta('Mon', '07:00'))).toEqual(['LM']))
+      await waitFor(() => expect(nombresEnTarjeta(tarjeta('Mon', '07:00'))).toEqual(['Luis Martínez']))
       const abierto = screen.getByRole('dialog', { name: 'J-1024 Pintar oficina' })
       expect(within(abierto).queryByText(/^Ana López/)).not.toBeInTheDocument()
       expect(within(abierto).getByText(/^Luis Martínez/)).toBeInTheDocument()
@@ -424,7 +424,7 @@ describe('ScheduleDetail', () => {
         ]),
       )
       // La otra programación de Ana ese día no cambia.
-      expect(iniciales(tarjeta('Mon', '08:00'))).toEqual(['AL'])
+      expect(nombresEnTarjeta(tarjeta('Mon', '08:00'))).toEqual(['Ana López'])
       expect(await screen.findByText('Employees updated')).toBeInTheDocument()
     })
 
@@ -457,7 +457,7 @@ describe('ScheduleDetail', () => {
       await waitFor(() =>
         expect(within(screen.getByRole('dialog')).queryByText(/^Raúl Torres \(inactive\)/)).not.toBeInTheDocument(),
       )
-      expect(iniciales(tarjeta('Wed', 'J-1031'))).toEqual(['AL'])
+      expect(nombresEnTarjeta(tarjeta('Wed', 'J-1031'))).toEqual(['Ana López'])
     })
   })
 })
@@ -959,10 +959,10 @@ describe('ScheduleDetail: "Copy to…"', () => {
     const copia = tarjeta('Tue', 'J-1024')
     expect(copia).toHaveTextContent('Pintar oficina')
     expect(copia).toHaveTextContent('07:00')
-    expect(iniciales(copia)).toEqual(['AL', 'LM'])
+    expect(nombresEnTarjeta(copia)).toEqual(['Ana López', 'Luis Martínez'])
     expect(iconoComentario(copia)).toHaveAttribute('aria-label', 'Comment: Llevar escalera')
     expect(tarjetasDelDia('Mon')).toHaveLength(2)
-    expect(iniciales(tarjeta('Mon', '07:00'))).toEqual(['AL', 'LM'])
+    expect(nombresEnTarjeta(tarjeta('Mon', '07:00'))).toEqual(['Ana López', 'Luis Martínez'])
     expect(iconoComentario(tarjeta('Mon', '07:00'))).not.toBeNull()
   })
 
@@ -1011,7 +1011,7 @@ describe('ScheduleDetail: "Copy to…"', () => {
     await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(1))
     expect(tarjetasDelDia('Mon')[0]).toHaveTextContent('J-1024')
     expect(tarjetasDelDia('Mon')[0]).toHaveTextContent('07:00')
-    expect(iniciales(tarjetasDelDia('Mon')[0])).toEqual(['AL'])
+    expect(nombresEnTarjeta(tarjetasDelDia('Mon')[0])).toEqual(['Ana López'])
   })
 
   it('con la fecha vacía, "Copy" está deshabilitado y no envía nada', async () => {

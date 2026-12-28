@@ -72,7 +72,7 @@ const tarjetasDelDia = (nombre: string) => within(columnaDelDia(nombre)).queryAl
 const tarjeta = (nombre: string, texto: string) =>
   tarjetasDelDia(nombre).find((elemento) => elemento.textContent?.includes(texto))
 
-const iniciales = (elemento: HTMLElement) =>
+const nombresEnTarjeta = (elemento: HTMLElement) =>
   Array.from(elemento.querySelectorAll('span[title]:not([aria-label^="Comment:"])')).map((item) => item.textContent)
 
 function abrirDetalle(elemento: HTMLElement | undefined, nombre: string): HTMLElement {
@@ -94,7 +94,7 @@ describe('deshacer en la página', () => {
     const lunes = tarjetasDelDia('Mon')
     expect(lunes).toHaveLength(2)
     expect(lunes[0]).toHaveTextContent('07:00')
-    expect(iniciales(lunes[0])).toEqual(['AL', 'LM'])
+    expect(nombresEnTarjeta(lunes[0])).toEqual(['Ana López', 'Luis Martínez'])
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   })
 
@@ -110,7 +110,7 @@ describe('deshacer en la página', () => {
     await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(2))
     const devuelta = tarjeta('Mon', '07:00') as HTMLElement
     expect(devuelta).toHaveTextContent('J-1024')
-    await waitFor(() => expect(iniciales(devuelta)).toEqual(['AL', 'LM']))
+    await waitFor(() => expect(nombresEnTarjeta(devuelta)).toEqual(['Ana López', 'Luis Martínez']))
     expect(within(devuelta).getByLabelText('Comment: Llevar escalera')).toHaveAttribute('title', 'Llevar escalera')
     // La programación vuelve a crearse en el servidor: ya no es temporal y se puede abrir.
     await waitFor(() => expect(devuelta).toHaveAttribute('aria-disabled', 'false'))
@@ -156,7 +156,7 @@ describe('deshacer en la página', () => {
     const devuelta = tarjetasDelDia('Wed')[0]
     expect(devuelta).toHaveTextContent('J-1031')
     expect(devuelta).toHaveTextContent('07:00')
-    await waitFor(() => expect(iniciales(devuelta)).toEqual(['AL']))
+    await waitFor(() => expect(nombresEnTarjeta(devuelta)).toEqual(['Ana López']))
     expect(within(devuelta).queryByTitle(/Raúl Torres/)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -179,7 +179,7 @@ describe('error al guardar en la página', () => {
     expect(aviso).toHaveTextContent('Fallo simulado del servidor')
     await waitFor(() => expect(tarjeta('Thu', 'J-1024')).toBeUndefined())
     expect(tarjetasDelDia('Mon')).toHaveLength(2)
-    expect(iniciales(tarjeta('Mon', '07:00') as HTMLElement)).toEqual(['AL', 'LM'])
+    expect(nombresEnTarjeta(tarjeta('Mon', '07:00') as HTMLElement)).toEqual(['Ana López', 'Luis Martínez'])
     // No hay nada que deshacer.
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   })

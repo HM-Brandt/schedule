@@ -61,8 +61,8 @@ const panel = (page: Page) => page.getByRole('heading', { name: 'Employees' }).l
 /** Fila del panel de empleados con el nombre completo `nombre`. */
 const enElPanel = (page: Page, nombre: string) => panel(page).getByRole('listitem').filter({ hasText: nombre })
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjetaDelDia: Locator) => tarjetaDelDia.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjetaDelDia: Locator) => tarjetaDelDia.locator('span[title]:not([aria-label^="Comment:"])')
 
 /**
  * Programa `numero` en el día `nombre` arrastrándolo del catálogo, tras buscarlo para que quepa
@@ -112,7 +112,7 @@ test('asignar a Ana: arrastrarla del panel a "J-1024 Pintar oficina" del lunes l
 
   await arrastrar(page, enElPanel(page, 'Ana López'), pintar)
 
-  await expect(pintar.getByTitle('Ana López')).toHaveText('AL')
+  await expect(pintar.getByTitle('Ana López')).toHaveText('Ana López')
   await expect(pintar).not.toContainText('No employees')
 })
 
@@ -120,12 +120,12 @@ test('soltar a Ana dos veces en "J-1024 Pintar oficina" del lunes: la tarjeta la
   page,
 }) => {
   const pintar = tarjeta(page, 'Mon', '07:00')
-  await expect(iniciales(pintar)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López', 'Luis Martínez'])
 
   await arrastrar(page, enElPanel(page, 'Ana López'), pintar)
 
   await expect(pintar.getByTitle('Ana López')).toHaveCount(1)
-  await expect(iniciales(pintar)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López', 'Luis Martínez'])
 })
 
 test('Ana en dos trabajos el lunes: soltarla en "J-1031 Jardín Pérez" la deja también en "J-1024 Pintar oficina"', async ({
@@ -138,31 +138,31 @@ test('Ana en dos trabajos el lunes: soltarla en "J-1031 Jardín Pérez" la deja 
 
   await arrastrar(page, enElPanel(page, 'Ana López'), jardin)
 
-  await expect(jardin.getByTitle('Ana López')).toHaveText('AL')
-  await expect(pintar.getByTitle('Ana López')).toHaveText('AL')
+  await expect(jardin.getByTitle('Ana López')).toHaveText('Ana López')
+  await expect(pintar.getByTitle('Ana López')).toHaveText('Ana López')
 })
 
 test('mover a Luis de "J-1024 Pintar oficina" del lunes a "J-1040 Mudanza López" del miércoles', async ({ page }) => {
   // Preparación: "J-1040 Mudanza López" el miércoles, sin empleados.
   const mudanza = await programarDesdeElCatalogo(page, 'J-1040', 'Wed')
   const pintar = tarjeta(page, 'Mon', '07:00')
-  await expect(iniciales(pintar)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López', 'Luis Martínez'])
 
   await arrastrar(page, pintar.getByTitle('Luis Martínez'), mudanza)
 
-  await expect(mudanza.getByTitle('Luis Martínez')).toHaveText('LM')
+  await expect(mudanza.getByTitle('Luis Martínez')).toHaveText('Luis Martínez')
   await expect(pintar.getByTitle('Luis Martínez')).toHaveCount(0)
-  await expect(iniciales(pintar)).toHaveText(['AL'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López'])
 })
 
 test('arrastrar a Ana fuera de cualquier tarjeta la retira de "J-1024 Pintar oficina" del lunes', async ({ page }) => {
   const pintar = tarjeta(page, 'Mon', '07:00')
-  await expect(iniciales(pintar)).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Ana López', 'Luis Martínez'])
 
   await arrastrar(page, pintar.getByTitle('Ana López'), page.getByRole('heading', { level: 1, name: 'Weekly schedule' }))
 
   await expect(pintar.getByTitle('Ana López')).toHaveCount(0)
-  await expect(iniciales(pintar)).toHaveText(['LM'])
+  await expect(empleadosDe(pintar)).toHaveText(['Luis Martínez'])
 })
 
 test('indicador de carga: arrastrando a Ana el lunes indica "2 jobs" y el martes no muestra indicador', async ({
@@ -181,5 +181,5 @@ test('indicador de carga: arrastrando a Ana el lunes indica "2 jobs" y el martes
   await llevarA(page, enElPanel(page, 'Ana López'))
   await page.mouse.up()
   await expect(lunes).not.toContainText(/\d+ jobs?/)
-  await expect(iniciales(tarjeta(page, 'Mon', '07:00'))).toHaveText(['AL', 'LM'])
+  await expect(empleadosDe(tarjeta(page, 'Mon', '07:00'))).toHaveText(['Ana López', 'Luis Martínez'])
 })

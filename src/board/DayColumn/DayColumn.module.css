@@ -42,6 +42,21 @@
   padding: 0 var(--space-2) var(--space-2);
 }
 
+@media (min-width: 1024px) {
+  .collapsed > :first-child {
+    padding-inline: 0;
+  }
+
+  .collapsed input {
+    margin: 0;
+  }
+
+  .collapsed .absences {
+    margin-inline: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+}
+
 @media (min-width: 640px) and (max-width: 1023px) {
   .day {
     display: grid;

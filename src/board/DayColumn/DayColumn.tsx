@@ -7,7 +7,7 @@ import type { Absence, Employee, IsoDate, PublishedDay, Schedule } from '../../a
 import { ACCEPTS } from '../../dnd/dropResolution'
 import { useAcceptsDrag } from '../../dnd/useAcceptsDrag'
 import { useDraggedEmployeeId } from '../../dnd/useDraggedEmployeeId'
-import { parseIsoDate } from '../../lib/dates'
+import { isWeekend } from '../../lib/dates'
 import { useUndo } from '../../undo/UndoProvider'
 import { CopyDayDialog } from '../CopyDayDialog'
 import { DayHeading } from '../DayHeading'
@@ -23,6 +23,8 @@ export function DayColumn({
   onOpenSchedule,
   onAssignSchedule,
   published,
+  fullNames,
+  collapsed,
 }: {
   date: IsoDate
   isToday: boolean
@@ -32,6 +34,8 @@ export function DayColumn({
   onOpenSchedule?: (schedule: Schedule) => void
   onAssignSchedule?: (schedule: Schedule) => void
   published?: PublishedDay
+  fullNames?: boolean
+  collapsed?: boolean
 }) {
   const { ref, isDropTarget } = useDroppable({ id: `day-${date}`, type: 'day', accept: ACCEPTS.day, data: { kind: 'day', date } })
   const accepting = useAcceptsDrag('day')
@@ -50,7 +54,8 @@ export function DayColumn({
       ref={ref}
       className={[
         styles.day,
-        [0, 6].includes(parseIsoDate(date).getDay()) && styles.weekend,
+        isWeekend(date) && styles.weekend,
+        collapsed && styles.collapsed,
         isToday && styles.today,
         accepting && styles.accepting,
         isDropTarget && styles.over,
@@ -80,6 +85,7 @@ export function DayColumn({
             onOpen={onOpenSchedule}
             onAssign={onAssignSchedule}
             blockEmployeeDrop={blockEmployeeDrop}
+            fullNames={fullNames}
           />
         ))}
       </div>

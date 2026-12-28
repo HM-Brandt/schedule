@@ -66,17 +66,28 @@ export function useCreateSchedule() {
 
 export function useCopySchedules() {
   return useMutation({
-    mutationFn: ({ schedules, date }: { schedules: Schedule[]; date: IsoDate }) =>
-      api
-        .copySchedules({ jobSchedulesIds: schedules.map((schedule) => schedule.jobSchedulesId), date })
-        .then((responses) =>
-          responses.map((response) =>
-            toSchedule(
-              response,
-              schedules.find((schedule) => schedule.job.jobsId === response.jobsId)?.job ?? unknownJob(response.jobsId),
-            ),
+    mutationFn: async ({ schedules, date }: { schedules: Schedule[]; date: IsoDate }) => {
+      const absentIds = (await api.getAbsences({ from: date, to: date })).map((absence) => absence.employeesId)
+      const copies = await api.copySchedules({ jobSchedulesIds: schedules.map((schedule) => schedule.jobSchedulesId), date })
+      const withoutAbsent = copies.map((copy) => {
+        const employeesIds = copy.employeesIds.filter((id) => !absentIds.includes(id))
+        return employeesIds.length === copy.employeesIds.length
+          ? copy
+          : api.replaceScheduleEmployees(copy.jobSchedulesId, { employeesIds })
+      })
+      try {
+        return (await Promise.all(withoutAbsent)).map((response) =>
+          toSchedule(
+            response,
+            schedules.find((schedule) => schedule.job.jobsId === response.jobsId)?.job ?? unknownJob(response.jobsId),
           ),
-        ),
+        )
+      } catch (error) {
+        await Promise.allSettled(withoutAbsent)
+        await Promise.allSettled(copies.map((copy) => api.deleteSchedule(copy.jobSchedulesId)))
+        throw error
+      }
+    },
     onSuccess: (copies, _variables, _result, context) => copies.forEach((copy) => putSchedule(context.client, copy)),
     onSettled: (_data, _error, _variables, _result, context) => context.client.invalidateQueries({ queryKey: ['schedules'] }),
   })

@@ -23,8 +23,8 @@ async function abrir(page: Page, tarjetasVisibles: number) {
 /** Columna del día con nombre abreviado `nombre` ("Mon"): su encabezado y sus tarjetas. */
 const dia = (page: Page, nombre: string) => page.getByText(nombre, { exact: true }).locator('xpath=../..')
 
-/** Iniciales de los empleados de una tarjeta, en orden. */
-const iniciales = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
+/** Textos de los empleados de una tarjeta (nombres completos o, en teléfono, iniciales), en orden. */
+const empleadosDe = (tarjeta: Locator) => tarjeta.locator('span[title]:not([aria-label^="Comment:"])')
 
 /** Aviso de acción con el texto `texto` (la página tiene además la región en vivo de @dnd-kit). */
 const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
@@ -56,13 +56,13 @@ test.describe('escritorio, 1280 px', () => {
     await expect(copiaDelMartes).toHaveCount(1)
     await expect(copiaDelMartes).toContainText('Pintar oficina')
     await expect(copiaDelMartes).toContainText('07:00')
-    await expect(iniciales(copiaDelMartes)).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(copiaDelMartes)).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(copiaDelMartes.locator('[aria-label^="Comment:"]')).toBeVisible()
     await expect(martes).toHaveCount(2)
 
     // El original sigue en su día, con sus dos programaciones.
     await expect(lunes).toHaveCount(2)
-    await expect(iniciales(lunes.filter({ hasText: '07:00' }))).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(lunes.filter({ hasText: '07:00' }))).toHaveText(['Ana López', 'Luis Martínez'])
 
     // La copia conserva el comentario.
     await detalle.getByRole('button', { name: 'Close' }).click()
@@ -96,10 +96,10 @@ test.describe('escritorio, 1280 px', () => {
     await expect(lunes).toHaveCount(2)
     await expect(lunes.nth(0)).toContainText('J-1024')
     await expect(lunes.nth(0)).toContainText('07:00')
-    await expect(iniciales(lunes.nth(0))).toHaveText(['AL', 'LM'])
+    await expect(empleadosDe(lunes.nth(0))).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(lunes.nth(1)).toContainText('J-1024')
     await expect(lunes.nth(1)).toContainText('08:00')
-    await expect(iniciales(lunes.nth(1))).toHaveText(['AL'])
+    await expect(empleadosDe(lunes.nth(1))).toHaveText(['Ana López'])
 
     // "Undo" borra las copias y el día original sigue igual.
     await aviso(page, '2 jobs copied to Mon, Nov 9').getByRole('button', { name: 'Undo' }).click()
@@ -108,7 +108,7 @@ test.describe('escritorio, 1280 px', () => {
     await expect(rango(page)).toHaveText('Nov 1 - 7, 2026')
     await expect(page.getByRole('article')).toHaveCount(4)
     await expect(lunes).toHaveCount(2)
-    await expect(iniciales(lunes.filter({ hasText: '07:00' }))).toHaveText(['AL', 'LM'])
-    await expect(iniciales(lunes.filter({ hasText: '08:00' }))).toHaveText(['AL'])
+    await expect(empleadosDe(lunes.filter({ hasText: '07:00' }))).toHaveText(['Ana López', 'Luis Martínez'])
+    await expect(empleadosDe(lunes.filter({ hasText: '08:00' }))).toHaveText(['Ana López'])
   })
 })

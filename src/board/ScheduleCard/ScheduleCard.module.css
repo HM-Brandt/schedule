@@ -83,6 +83,12 @@
   color: var(--color-accent);
 }
 
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
 .time {
   display: inline-flex;
   align-items: center;
@@ -92,6 +98,12 @@
   background: var(--color-bg);
   font-weight: var(--font-weight-bold);
   color: var(--color-text);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .comment {
@@ -167,6 +179,20 @@
 .initials {
   background: var(--hue-bg);
   color: var(--hue-fg);
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.names .initials {
+  height: auto;
+  min-height: 22px;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
 }
 
 .inactive {

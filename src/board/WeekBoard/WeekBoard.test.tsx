@@ -260,3 +260,94 @@ describe('WeekBoard: días publicados', () => {
     expect(publicado('Tue').closest('label')).not.toHaveAttribute('title')
   })
 })
+
+// Cambio `full-names-and-copy-absences`: requisito "Fin de semana reducido". jsdom no calcula
+// tamaños: se comprueba la variable `--columns`; los anchos reales, en `e2e/nombres-completos.spec.ts`.
+describe('WeekBoard: fin de semana reducido', () => {
+  const NORMAL = 'minmax(0, 1fr)'
+  const [DOMINGO, , , MIERCOLES, , , SABADO] = DIAS
+
+  const programacion = (date: IsoDate): Schedule => ({
+    jobSchedulesId: 1,
+    job: pintar,
+    date,
+    startTime: '07:00',
+    employeesIds: [3],
+    scheduleComment: null,
+  })
+  const ausencia = (date: IsoDate): Absence => ({
+    employeeAbsencesId: 1,
+    employeesId: 3,
+    date,
+    absenceType: 'Vacation',
+    absenceComment: null,
+  })
+
+  const tablero = (programaciones: Schedule[], ausencias: Absence[] = [], fullNames = true) => (
+    <WeekBoard
+      days={DIAS}
+      today="2026-11-03"
+      schedulesByDay={porDia(programaciones)}
+      absencesByDay={absencesByDay(ausencias, DIAS)}
+      employeesById={EMPLEADOS}
+      fullNames={fullNames}
+    />
+  )
+
+  const rejilla = () => columnaDelDia('Sun').parentElement as HTMLElement
+  const columnas = () => rejilla().style.getPropertyValue('--columns')
+  /** Valor de `--columns` con los anchos de domingo y sábado dados y los demás días normales. */
+  const esperadas = (domingo: string, sabado: string) => [domingo, NORMAL, NORMAL, NORMAL, NORMAL, NORMAL, sabado].join(' ')
+  const diasReducidos = () =>
+    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].filter((nombre) => /collapsed/.test(columnaDelDia(nombre).className))
+
+  it('escenario "Fin de semana vacío": sábado y domingo a 80px y los demás iguales entre sí', () => {
+    render(tablero([]))
+
+    expect(columnas()).toBe(esperadas('80px', '80px'))
+    expect(diasReducidos()).toEqual(['Sun', 'Sat'])
+  })
+
+  it('escenario "Solo el sábado tiene trabajo": se reduce el domingo y no el sábado', () => {
+    render(tablero([programacion(SABADO)]))
+
+    expect(columnas()).toBe(esperadas('80px', NORMAL))
+    expect(diasReducidos()).toEqual(['Sun'])
+  })
+
+  it('escenario "Domingo con una ausencia": el domingo tiene el ancho normal', () => {
+    render(tablero([], [ausencia(DOMINGO)]))
+
+    expect(columnas()).toBe(esperadas(NORMAL, '80px'))
+    expect(diasReducidos()).toEqual(['Sat'])
+  })
+
+  it('escenario "Entre semana vacío": el miércoles no se reduce', () => {
+    render(tablero([programacion(SABADO)], [ausencia(DOMINGO)]))
+
+    expect(DIAS.indexOf(MIERCOLES)).toBe(3)
+    expect(columnas()).toBe(esperadas(NORMAL, NORMAL))
+    expect(diasReducidos()).toEqual([])
+  })
+
+  it('con "Full names" desactivado las siete columnas son iguales', () => {
+    render(tablero([], [], false))
+
+    expect(columnas()).toBe(Array(7).fill(NORMAL).join(' '))
+    expect(diasReducidos()).toEqual([])
+  })
+
+  it('un día reducido sigue mostrando "Published" y la zona "Absences"', () => {
+    render(tablero([]))
+
+    expect(within(columnaDelDia('Sat')).getByRole('checkbox', { name: 'Published' })).toBeInTheDocument()
+    expect(zonaDelDia('Sat')).toBeInTheDocument()
+  })
+
+  // Un `grid-template-columns` en línea anularía la media query que apila los días (decisión 3).
+  it('define las columnas solo con la variable, sin `grid-template-columns` en línea', () => {
+    render(tablero([]))
+
+    expect(rejilla().style.gridTemplateColumns).toBe('')
+  })
+})

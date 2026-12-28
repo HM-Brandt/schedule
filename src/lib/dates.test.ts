@@ -6,6 +6,7 @@
 // efectiva aparece en el nombre del primer `describe` para verla en la salida.
 import { describe, expect, it } from 'vitest'
 import {
+  isWeekend,
   dayOfMonth,
   formatDayName,
   formatWeekRange,
@@ -56,6 +57,18 @@ describe(`utilidades de fecha (zona horaria del proceso: ${ZONA})`, () => {
 
     it('la semana siguiente empieza el domingo 8', () => {
       expect(getWeekRange('2026-11-08')).toEqual({ from: '2026-11-08', to: '2026-11-14' })
+    })
+  })
+
+  describe('isWeekend', () => {
+    it.each([
+      ['el sábado 2026-11-07', '2026-11-07', true],
+      ['el domingo 2026-11-01', '2026-11-01', true],
+      ['el miércoles 2026-11-04', '2026-11-04', false],
+      ['el lunes 2026-11-02', '2026-11-02', false],
+      ['el viernes 2026-11-06', '2026-11-06', false],
+    ])('para %s', (_descripcion, fecha, esperado) => {
+      expect(isWeekend(fecha)).toBe(esperado)
     })
   })
 

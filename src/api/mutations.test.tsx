@@ -324,6 +324,279 @@ describe('useCopySchedules', () => {
   })
 })
 
+// Cambio `full-names-and-copy-absences`, tareas 1.1 y 1.2: requisito "Copiar es una sola
+// operación" y decisión 1 de su `design.md`.
+//
+// El manejador de copia de la semilla ya omite a los ausentes. Para simular un servidor que los
+// incluye, la semilla no tiene la ausencia (así copia a todos y guarda las copias, con lo que
+// `PUT` y `DELETE` actúan sobre ellas) y solo se sobrescribe `GET absences` para informarla.
+describe('useCopySchedules: empleados ausentes en la fecha de destino', () => {
+  const RUTA_AUSENCIAS = '/v2/job-management/absences'
+  const RUTA_EMPLEADOS = '/v2/job-management/schedules/:id/employees'
+  const RUTA_PROGRAMACION = '/v2/job-management/schedules/:id'
+  const VIERNES = '2026-11-06'
+  const MARTES_SIGUIENTE = '2026-11-10'
+  const ANA = 3
+  const LUIS = 5
+
+  type Peticion = { metodo: string; ruta: string; consulta: string; cuerpo: unknown }
+
+  let enviadas: Promise<Peticion>[]
+
+  beforeEach(() => {
+    enviadas = []
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url)
+      const copia = request.clone()
+      enviadas.push(
+        copia
+          .text()
+          .then((texto) => ({
+            metodo: request.method,
+            ruta: url.pathname,
+            consulta: url.search,
+            cuerpo: texto ? JSON.parse(texto) : undefined,
+          })),
+      )
+    })
+  })
+
+  afterEach(() => {
+    server.events.removeAllListeners()
+  })
+
+  const peticiones = () => Promise.all(enviadas)
+
+  const deMetodo = async (metodo: string) => (await peticiones()).filter((peticion) => peticion.metodo === metodo)
+
+  const original = (id: number) => semana(SEMANA_1)?.find((item) => item.jobSchedulesId === id) as Schedule
+
+  function ausentes(date: string, ...employeesIds: number[]) {
+    server.use(
+      http.get(RUTA_AUSENCIAS, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        const enRango = params.get('from')! <= date && date <= params.get('to')!
+        return HttpResponse.json(
+          (enRango ? employeesIds : []).map((employeesId, indice) => ({
+            id: 100 + indice,
+            employeesId,
+            date,
+            absenceType: 'Sick',
+            absenceComment: null,
+          })),
+        )
+      }),
+    )
+  }
+
+  async function enServidor(date: string) {
+    const respuesta = await fetch(`/v2/job-management/schedules?from=${date}&to=${date}`)
+    return (await respuesta.json()) as { jobSchedulesId: number; employeesIds: number[] }[]
+  }
+
+  const enCache = (clave: readonly unknown[], date: string) =>
+    semana(clave)
+      ?.filter((item) => item.date === date)
+      .map((item) => ({ id: item.jobSchedulesId, empleados: item.employeesIds }))
+
+  function copiar(originales: number[], date: string) {
+    const { result } = renderHook(() => useCopySchedules(), { wrapper: envoltorio })
+    act(() => {
+      result.current.mutate({ schedules: originales.map(original), date })
+    })
+    return result
+  }
+
+  it('escenario "El servidor incluye a un ausente": la copia queda solo con Ana en la caché y en el servidor', async () => {
+    ausentes(VIERNES, LUIS)
+
+    const result = copiar([1], VIERNES)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(enCache(SEMANA_1, VIERNES)).toEqual([{ id: 5, empleados: [ANA] }])
+    expect(semana(SEMANA_1)?.find((item) => item.jobSchedulesId === 5)).toMatchObject({
+      job: original(1).job,
+      startTime: '07:00',
+      scheduleComment: 'Llevar escalera',
+    })
+    expect(await deMetodo('PUT')).toEqual([
+      expect.objectContaining({ ruta: '/v2/job-management/schedules/5/employees', cuerpo: { employeesIds: [ANA] } }),
+    ])
+    expect((await enServidor(VIERNES)).map((item) => item.employeesIds)).toEqual([[ANA]])
+    expect(original(1).employeesIds).toEqual([ANA, LUIS])
+    expect(onMutationError).not.toHaveBeenCalled()
+  })
+
+  it('al copiar varias, solo la copia con el ausente genera un PUT y las demás entran sin cambios', async () => {
+    ausentes(VIERNES, LUIS)
+
+    const result = copiar([1, 2, 3], VIERNES)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(await deMetodo('PUT')).toHaveLength(1)
+    expect(enCache(SEMANA_1, VIERNES)?.map((item) => item.empleados)).toEqual([[ANA], [8], [ANA]])
+    expect(result.current.data?.map((item) => item.employeesIds)).toEqual([[ANA], [8], [ANA]])
+  })
+
+  it('si todos los empleados de la copia están ausentes, se envía la lista vacía', async () => {
+    ausentes(VIERNES, ANA, LUIS)
+
+    const result = copiar([1], VIERNES)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect((await deMetodo('PUT')).map((peticion) => peticion.cuerpo)).toEqual([{ employeesIds: [] }])
+    expect(enCache(SEMANA_1, VIERNES)).toEqual([{ id: 5, empleados: [] }])
+  })
+
+  it('las copias no se muestran hasta que termina la retirada del ausente', async () => {
+    ausentes(VIERNES, LUIS)
+    const liberar = pausar('put', RUTA_EMPLEADOS)
+
+    const result = copiar([1, 3], VIERNES)
+
+    await waitFor(async () => expect(await deMetodo('PUT')).toHaveLength(1))
+    expect(result.current.isPending).toBe(true)
+    expect(ids(SEMANA_1)).toEqual([1, 2, 3, 4])
+
+    liberar()
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(ids(SEMANA_1)).toHaveLength(6)
+  })
+
+  it('escenario "Ausente en otra semana": pide las ausencias de la fecha de destino y la copia queda sin Luis', async () => {
+    ausentes(MARTES_SIGUIENTE, LUIS)
+
+    const result = copiar([1, 2], MARTES_SIGUIENTE)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const [primera] = await peticiones()
+    expect(primera).toMatchObject({
+      metodo: 'GET',
+      ruta: RUTA_AUSENCIAS,
+      consulta: `?from=${MARTES_SIGUIENTE}&to=${MARTES_SIGUIENTE}`,
+    })
+    expect(enCache(SEMANA_2, MARTES_SIGUIENTE)?.map((item) => item.empleados)).toEqual([[ANA], [ANA]])
+    expect((await enServidor(MARTES_SIGUIENTE)).map((item) => item.employeesIds)).toEqual([[ANA], [ANA]])
+  })
+
+  it('una ausencia de Luis en otra fecha no lo quita de la copia', async () => {
+    ausentes(MARTES_SIGUIENTE, LUIS)
+
+    const result = copiar([1], VIERNES)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(enCache(SEMANA_1, VIERNES)).toEqual([{ id: 5, empleados: [ANA, LUIS] }])
+    expect(await deMetodo('PUT')).toEqual([])
+  })
+
+  it('si el servidor ya omite a los ausentes, no hay ningún PUT', async () => {
+    semilla.absences.push({
+      employeeAbsencesId: 2,
+      employeesId: LUIS,
+      date: VIERNES,
+      absenceType: 'Sick',
+      absenceComment: null,
+    })
+    server.resetHandlers(...createHandlers(semilla))
+
+    const result = copiar([1, 2], VIERNES)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET', 'POST'])
+    expect(enCache(SEMANA_1, VIERNES)?.map((item) => item.empleados)).toEqual([[ANA], [ANA]])
+  })
+
+  it('escenario "Fallo al consultar las ausencias": no se llama a la copia, no aparece ninguna y se avisa', async () => {
+    const antes = estadoCache()
+    server.use(http.get(RUTA_AUSENCIAS, error500))
+
+    const result = copiar([1], VIERNES)
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET'])
+    expect(estadoCache()).toEqual(antes)
+    expect(await enServidor(VIERNES)).toEqual([])
+    expect(onMutationError).toHaveBeenCalledTimes(1)
+    expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
+  })
+
+  describe('escenario "Fallo al retirar a un ausente"', () => {
+    const MENSAJE_PUT = 'No se puede retirar al empleado'
+    const rechazo = () => HttpResponse.json({ error: MENSAJE_PUT }, { status: 422 })
+    const borradas = async () => (await deMetodo('DELETE')).map((peticion) => peticion.ruta).sort()
+    const TODAS = [5, 6, 7].map((id) => `/v2/job-management/schedules/${id}`)
+
+    it('se borran todas las copias, también las que no tenían ausentes, y el error es el del PUT', async () => {
+      const antes = estadoCache()
+      ausentes(VIERNES, LUIS)
+      server.use(http.put(RUTA_EMPLEADOS, rechazo))
+
+      const result = copiar([1, 2, 3], VIERNES)
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(await borradas()).toEqual(TODAS)
+      expect(await enServidor(VIERNES)).toEqual([])
+      expect(estadoCache()).toEqual(antes)
+      expect(result.current.error?.message).toContain(MENSAJE_PUT)
+      expect(onMutationError).toHaveBeenCalledTimes(1)
+      expect(onMutationError).toHaveBeenCalledWith(`Couldn't save the change. ${MENSAJE_PUT}`)
+    })
+
+    it('espera a los demás PUT antes de borrar las copias', async () => {
+      ausentes(VIERNES, ANA)
+      let liberar!: () => void
+      const pausa = new Promise<void>((resolve) => {
+        liberar = resolve
+      })
+      let primero = true
+      server.use(
+        http.put(RUTA_EMPLEADOS, async () => {
+          if (primero) {
+            primero = false
+            return rechazo()
+          }
+          await pausa
+          return undefined
+        }),
+      )
+
+      const result = copiar([1, 2, 3], VIERNES)
+
+      await waitFor(async () => expect(await deMetodo('PUT')).toHaveLength(2))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+      expect(await deMetodo('DELETE')).toEqual([])
+      expect(result.current.isPending).toBe(true)
+
+      liberar()
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(await borradas()).toEqual(TODAS)
+      expect(await enServidor(VIERNES)).toEqual([])
+      expect(enCache(SEMANA_1, VIERNES)).toEqual([])
+    })
+
+    it('si además falla un DELETE, intenta borrar el resto, no deja copias en la caché y el error sigue siendo el del PUT', async () => {
+      const antes = estadoCache()
+      ausentes(VIERNES, LUIS)
+      server.use(
+        http.put(RUTA_EMPLEADOS, rechazo),
+        http.delete(RUTA_PROGRAMACION, ({ params }) => (params.id === '5' ? error500() : undefined)),
+      )
+
+      const result = copiar([1, 2, 3], VIERNES)
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(await borradas()).toEqual(TODAS)
+      expect((await enServidor(VIERNES)).map((item) => item.jobSchedulesId)).toEqual([5])
+      expect(estadoCache()).toEqual(antes)
+      expect(client.getQueryState(SEMANA_1)?.isInvalidated).toBe(true)
+      expect(onMutationError).toHaveBeenCalledTimes(1)
+      expect(onMutationError).toHaveBeenCalledWith(`Couldn't save the change. ${MENSAJE_PUT}`)
+    })
+  })
+})
+
 describe('useUpdateSchedule', () => {
   it('mueve la programación de día antes de la respuesta y conserva sus empleados', async () => {
     const liberar = pausar('patch', '/v2/job-management/schedules/:id')

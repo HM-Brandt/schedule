@@ -23,6 +23,38 @@
   height: var(--space-2);
 }
 
+.fullNames {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.switch {
+  appearance: none;
+  display: flex;
+  width: 28px;
+  height: 16px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.switch::before {
+  content: '';
+  width: 12px;
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+
+.switch:checked {
+  justify-content: flex-end;
+  background: var(--color-accent);
+}
+
 .toggle {
   display: inline-flex;
   align-items: center;
