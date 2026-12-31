@@ -255,8 +255,9 @@ describe('useCopySchedules', () => {
       date: '2026-11-05',
       startTime: '07:00',
       employeesIds: [3, 5],
-      scheduleComment: 'Llevar escalera',
+      scheduleComment: null,
     })
+    expect(original(1).scheduleComment).toBe('Llevar escalera')
     expect(semana(SEMANA_2)).toEqual([])
     expect(onMutationError).not.toHaveBeenCalled()
   })
@@ -417,7 +418,7 @@ describe('useCopySchedules: empleados ausentes en la fecha de destino', () => {
     expect(semana(SEMANA_1)?.find((item) => item.jobSchedulesId === 5)).toMatchObject({
       job: original(1).job,
       startTime: '07:00',
-      scheduleComment: 'Llevar escalera',
+      scheduleComment: null,
     })
     expect(await deMetodo('PUT')).toEqual([
       expect.objectContaining({ ruta: '/v2/job-management/schedules/5/employees', cuerpo: { employeesIds: [ANA] } }),
@@ -503,7 +504,7 @@ describe('useCopySchedules: empleados ausentes en la fecha de destino', () => {
     const result = copiar([1, 2], VIERNES)
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET', 'POST'])
+    expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET', 'POST', 'PATCH'])
     expect(enCache(SEMANA_1, VIERNES)?.map((item) => item.empleados)).toEqual([[ANA], [ANA]])
   })
 
@@ -519,6 +520,75 @@ describe('useCopySchedules: empleados ausentes en la fecha de destino', () => {
     expect(await enServidor(VIERNES)).toEqual([])
     expect(onMutationError).toHaveBeenCalledTimes(1)
     expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
+  })
+
+  // La copia no lleva comentario: el servidor lo copia y el frontend lo borra con un `PATCH`.
+  describe('la copia no lleva el comentario de la original', () => {
+    const borrarComentario = (id: number) =>
+      expect.objectContaining({
+        metodo: 'PATCH',
+        ruta: `/v2/job-management/schedules/${id}`,
+        cuerpo: { scheduleComment: null },
+      })
+
+    const comentarios = async (date: string) =>
+      ((await enServidor(date)) as unknown as { scheduleComment: string | null }[]).map((item) => item.scheduleComment)
+
+    it('con comentario: la copia queda en null en la caché y en el servidor, y el original lo conserva', async () => {
+      const result = copiar([1], VIERNES)
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET', 'POST', 'PATCH'])
+      expect(await deMetodo('PATCH')).toEqual([borrarComentario(5)])
+      expect(result.current.data?.map((item) => item.scheduleComment)).toEqual([null])
+      expect(semana(SEMANA_1)?.find((item) => item.jobSchedulesId === 5)?.scheduleComment).toBeNull()
+      expect(await comentarios(VIERNES)).toEqual([null])
+      expect(original(1).scheduleComment).toBe('Llevar escalera')
+      expect(await comentarios('2026-11-02')).toContain('Llevar escalera')
+    })
+
+    it('sin comentario no hay ningún PATCH', async () => {
+      const result = copiar([2, 3], VIERNES)
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET', 'POST'])
+    })
+
+    it('al copiar varias, solo la copia con comentario genera un PATCH', async () => {
+      const result = copiar([1, 2, 3], VIERNES)
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(await deMetodo('PATCH')).toHaveLength(1)
+      expect(result.current.data?.map((item) => item.scheduleComment)).toEqual([null, null, null])
+    })
+
+    it('con un ausente y comentario: primero el PUT y después el PATCH, y la copia queda con ambos cambios', async () => {
+      ausentes(VIERNES, LUIS)
+
+      const result = copiar([1], VIERNES)
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect((await peticiones()).map((peticion) => peticion.metodo)).toEqual(['GET', 'POST', 'PUT', 'PATCH'])
+      expect(await deMetodo('PATCH')).toEqual([borrarComentario(5)])
+      expect(result.current.data).toEqual([expect.objectContaining({ employeesIds: [ANA], scheduleComment: null })])
+      expect(enCache(SEMANA_1, VIERNES)).toEqual([{ id: 5, empleados: [ANA] }])
+    })
+
+    it('si el PATCH falla, se eliminan todas las copias y se emite el mensaje de error', async () => {
+      const antes = estadoCache()
+      server.use(http.patch(RUTA_PROGRAMACION, error500))
+
+      const result = copiar([1, 2, 3], VIERNES)
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect((await deMetodo('DELETE')).map((peticion) => peticion.ruta).sort()).toEqual(
+        [5, 6, 7].map((id) => `/v2/job-management/schedules/${id}`),
+      )
+      expect(await enServidor(VIERNES)).toEqual([])
+      expect(estadoCache()).toEqual(antes)
+      expect(onMutationError).toHaveBeenCalledTimes(1)
+      expect(onMutationError).toHaveBeenCalledWith(MENSAJE_ESPERADO)
+    })
   })
 
   describe('escenario "Fallo al retirar a un ausente"', () => {

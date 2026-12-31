@@ -69,21 +69,24 @@ export function useCopySchedules() {
     mutationFn: async ({ schedules, date }: { schedules: Schedule[]; date: IsoDate }) => {
       const absentIds = (await api.getAbsences({ from: date, to: date })).map((absence) => absence.employeesId)
       const copies = await api.copySchedules({ jobSchedulesIds: schedules.map((schedule) => schedule.jobSchedulesId), date })
-      const withoutAbsent = copies.map((copy) => {
+      const cleaned = copies.map(async (copy) => {
         const employeesIds = copy.employeesIds.filter((id) => !absentIds.includes(id))
-        return employeesIds.length === copy.employeesIds.length
-          ? copy
-          : api.replaceScheduleEmployees(copy.jobSchedulesId, { employeesIds })
+        let response = copy
+        if (employeesIds.length !== copy.employeesIds.length) {
+          response = await api.replaceScheduleEmployees(copy.jobSchedulesId, { employeesIds })
+        }
+        if (copy.scheduleComment) response = await api.updateSchedule(copy.jobSchedulesId, { scheduleComment: null })
+        return response
       })
       try {
-        return (await Promise.all(withoutAbsent)).map((response) =>
+        return (await Promise.all(cleaned)).map((response) =>
           toSchedule(
             response,
             schedules.find((schedule) => schedule.job.jobsId === response.jobsId)?.job ?? unknownJob(response.jobsId),
           ),
         )
       } catch (error) {
-        await Promise.allSettled(withoutAbsent)
+        await Promise.allSettled(cleaned)
         await Promise.allSettled(copies.map((copy) => api.deleteSchedule(copy.jobSchedulesId)))
         throw error
       }

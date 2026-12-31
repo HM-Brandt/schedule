@@ -25,7 +25,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App'
@@ -552,6 +552,70 @@ describe('ScheduleDetail: cerrar el detalle', () => {
     })
   })
 
+  // En táctil, tocar fuera o en "Close" puede no quitar el foco del campo. Aquí se usa
+  // `fireEvent.click` directo, que no simula el `blur`, al contrario que `clickComoNavegador`.
+  describe('cerrar sin que el campo pierda antes el foco (táctil)', () => {
+    const CAMPOS = [
+      { nombre: '"Comment"', campo: campoComentario, valor: 'Llevar andamio', cuerpo: { scheduleComment: 'Llevar andamio' } },
+      { nombre: '"Start time"', campo: campoHora, valor: '10:30', cuerpo: { startTime: '10:30' } },
+    ]
+    const CIERRES = [
+      { como: 'click fuera', destino: () => columnaDelDia('Wed') },
+      { como: '"Close"', destino: (detalle: HTMLElement) => within(detalle).getByRole('button', { name: 'Close' }) },
+    ]
+    const casos = CAMPOS.flatMap((campo) => CIERRES.map((cierre) => ({ ...campo, ...cierre })))
+
+    /** Espera a que llegue el `PATCH` y comprueba que no hay un segundo. */
+    async function unSoloPatch(cuerpo: unknown) {
+      await waitFor(() => expect(peticiones.length).toBeGreaterThan(0))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(peticiones).toEqual([{ metodo: 'PATCH', ruta: '/v2/job-management/schedules/1', cuerpo }])
+    }
+
+    /** Abre el detalle de las 07:00 del lunes y escribe `valor` en el campo, que queda con el foco. */
+    function escribir(campoDe: (detalle: HTMLElement) => HTMLElement, valor: string) {
+      const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+      const campo = campoDe(detalle)
+      act(() => campo.focus())
+      fireEvent.change(campo, { target: { value: valor } })
+      expect(campo).toHaveFocus()
+      return detalle
+    }
+
+    it.each(casos)('escribir en $nombre y cerrar con $como envía un solo PATCH y cierra', async ({ campo, valor, cuerpo, destino }) => {
+      await renderApp()
+      const detalle = escribir(campo, valor)
+
+      fireEvent.click(destino(detalle))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await unSoloPatch(cuerpo)
+    })
+
+    it.each(casos)('si $nombre ya perdió el foco, cerrar con $como sigue enviando un solo PATCH', async ({ campo, valor, cuerpo, destino }) => {
+      await renderApp()
+      const detalle = escribir(campo, valor)
+
+      clickComoNavegador(destino(detalle))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await unSoloPatch(cuerpo)
+    })
+
+    it.each(CIERRES)('con el foco fuera del panel, cerrar con $como no se lo quita a ese elemento', ({ como }) => {
+      const { detalle, onClose, fuera } = renderDetalle()
+      const externo = document.createElement('input')
+      document.body.append(externo)
+      act(() => externo.focus())
+
+      fireEvent.click(como === '"Close"' ? within(detalle).getByRole('button', { name: 'Close' }) : fuera)
+
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(externo).toHaveFocus()
+      externo.remove()
+    })
+  })
+
   describe('en la aplicación', () => {
     it('escenario "Click fuera del panel": con el detalle de "J-1024" abierto, un click en el miércoles vacío lo cierra sin enviar nada', async () => {
       await renderApp()
@@ -946,7 +1010,7 @@ describe('ScheduleDetail: "Copy to…"', () => {
     expect(botonCopiar(detalle)).toBeEnabled()
   })
 
-  it('escenario "Copiar al día siguiente desde el detalle": el martes tiene una nueva con la misma hora, empleados y comentario, y el lunes conserva la suya', async () => {
+  it('escenario "Copiar al día siguiente desde el detalle": el martes tiene una nueva con la misma hora y empleados, sin el comentario, y el lunes conserva la suya con él', async () => {
     await renderApp()
     const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
 
@@ -955,15 +1019,32 @@ describe('ScheduleDetail: "Copy to…"', () => {
     await waitFor(() => expect(tarjetasDelDia('Tue')).toHaveLength(2))
     expect(peticiones).toEqual([
       { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: MARTES } },
+      { metodo: 'PATCH', ruta: '/v2/job-management/schedules/5', cuerpo: { scheduleComment: null } },
     ])
     const copia = tarjeta('Tue', 'J-1024')
     expect(copia).toHaveTextContent('Pintar oficina')
     expect(copia).toHaveTextContent('07:00')
     expect(nombresEnTarjeta(copia)).toEqual(['Ana López', 'Luis Martínez'])
-    expect(iconoComentario(copia)).toHaveAttribute('aria-label', 'Comment: Llevar escalera')
+    expect(iconoComentario(copia)).toBeNull()
     expect(tarjetasDelDia('Mon')).toHaveLength(2)
     expect(nombresEnTarjeta(tarjeta('Mon', '07:00'))).toEqual(['Ana López', 'Luis Martínez'])
-    expect(iconoComentario(tarjeta('Mon', '07:00'))).not.toBeNull()
+    expect(iconoComentario(tarjeta('Mon', '07:00'))).toHaveAttribute('title', 'Llevar escalera')
+  })
+
+  it('si no se puede quitar el comentario de la copia, no queda ninguna copia y se muestra el error', async () => {
+    await renderApp()
+    server.use(
+      http.patch('/v2/job-management/schedules/:id', () => HttpResponse.json({ error: 'Fallo simulado' }, { status: 500 })),
+    )
+    const detalle = abrirDetalle(tarjeta('Mon', '07:00'), 'J-1024 Pintar oficina')
+
+    fireEvent.click(botonCopiar(detalle))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save the change. Fallo simulado")
+    await waitFor(() => expect(peticiones.map((peticion) => peticion.metodo)).toContain('DELETE'))
+    await waitFor(() => expect(botonCopiar(detalle)).toBeEnabled())
+    expect(tarjetasDelDia('Tue')).toHaveLength(1)
+    expect(iconoComentario(tarjeta('Mon', '07:00'))).toHaveAttribute('title', 'Llevar escalera')
   })
 
   it('el detalle no se cierra al copiar', async () => {

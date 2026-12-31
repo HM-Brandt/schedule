@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 // Puerto propio para no chocar con otros servidores Vite (5173).
 const PUERTO = 5180
 const BASE_URL = `http://localhost:${PUERTO}`
+// Nada escucha en este puerto: lo que se escape de MSW no llega a ningún backend.
+const SIN_BACKEND = 'http://127.0.0.1:1'
 
 // https://playwright.dev/docs/test-configuration
 export default defineConfig({
@@ -31,8 +33,15 @@ export default defineConfig({
     // `--strictPort` hace que Vite falle si el puerto está ocupado en vez de elegir otro.
     command: `npm run dev -- --port ${PUERTO} --strictPort --base /`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
-    // Se suma a `process.env`: la app usa los mocks de MSW en lugar de la API real.
-    env: { VITE_USE_MOCKS: 'true' },
+    // Un servidor ya arrancado podría no tener las variables de abajo.
+    reuseExistingServer: false,
+    // Se suma a `process.env` y gana a los archivos `.env*`: la app usa los mocks de MSW y ni la
+    // URL de la API ni el proxy apuntan a un backend real.
+    env: {
+      VITE_USE_MOCKS: 'true',
+      VITE_API_URL: '',
+      DEV_PROXY_PROD_URL: SIN_BACKEND,
+      DEV_PROXY_LOCAL_URL: SIN_BACKEND,
+    },
   },
 })

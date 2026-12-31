@@ -161,7 +161,14 @@ function App() {
     <UndoProvider>
       <UndoShortcut />
       <main className={styles.app}>
-        <AppHeader />
+        {layout === 'tablet' ? (
+          <div className={styles.sticky}>
+            <AppHeader />
+            {header}
+          </div>
+        ) : (
+          <AppHeader />
+        )}
         <ScheduleDndProvider schedules={schedules.data ?? []} absences={absences.data ?? []}>
           {layout === 'desktop' && (
             <div className={styles.layout}>
@@ -175,7 +182,6 @@ function App() {
           )}
           {layout === 'tablet' && (
             <>
-              {header}
               {board}
               {sheet === 'jobs' && (
                 <Drawer side="left" label="Jobs" onClose={() => setSheet(null)}>

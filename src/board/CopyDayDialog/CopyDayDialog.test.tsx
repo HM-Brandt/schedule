@@ -74,6 +74,7 @@ function prepararServidor() {
   }
   server.resetHandlers(
     http.post('/v2/job-management/schedules/copy', anotar),
+    http.patch('/v2/job-management/schedules/:id', anotar),
     http.delete('/v2/job-management/schedules/:id', anotar),
     ...createHandlers(semilla),
   )
@@ -233,7 +234,7 @@ describe('CopyDayDialog: cancelar', () => {
 })
 
 describe('CopyDayDialog: copiar', () => {
-  it('escenario "Copiar el viernes al lunes siguiente": al pasar de semana el lunes muestra las tres con sus horas, empleados y comentarios', async () => {
+  it('escenario "Copiar el viernes al lunes siguiente": al pasar de semana el lunes muestra las tres con sus horas y empleados, sin comentarios, y el viernes conserva el suyo', async () => {
     programarElViernes()
     await renderApp(7)
     const dialogo = abrirDialogo('Fri')
@@ -243,8 +244,9 @@ describe('CopyDayDialog: copiar', () => {
     copiarA(dialogo, LUNES_SIGUIENTE)
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Copy day' })).not.toBeInTheDocument())
-    // Una sola petición con las tres programaciones.
-    expect(peticiones).toHaveLength(1)
+    // Una sola petición de copia con las tres y un PATCH para quitar el único comentario.
+    expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH'])
+    expect(peticiones[1].cuerpo).toEqual({ scheduleComment: null })
     expect(peticiones[0]).toMatchObject({
       metodo: 'POST',
       ruta: '/v2/job-management/schedules/copy',
@@ -253,6 +255,7 @@ describe('CopyDayDialog: copiar', () => {
     expect((peticiones[0].cuerpo as { jobSchedulesIds: number[] }).jobSchedulesIds.slice().sort()).toEqual([10, 11, 12])
     // Las copias están fuera de la semana visible: el viernes sigue con las suyas.
     expect(tarjetasDelDia('Fri')).toHaveLength(3)
+    expect(iconoComentario(tarjeta('Fri', 'J-1031'))).toHaveAttribute('aria-label', 'Comment: Revisar planos')
 
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
 
@@ -260,7 +263,7 @@ describe('CopyDayDialog: copiar', () => {
     const planos = tarjeta('Mon', 'J-1031')
     expect(planos).toHaveTextContent('08:00')
     expect(nombresEnTarjeta(planos)).toEqual(['Ana López'])
-    expect(iconoComentario(planos)).toHaveAttribute('aria-label', 'Comment: Revisar planos')
+    expect(iconoComentario(planos)).toBeNull()
     const segunda = tarjeta('Mon', 'J-1030')
     expect(segunda).toHaveTextContent('09:00')
     expect(nombresEnTarjeta(segunda)).toEqual(['Luis Martínez', 'Carlos Ruiz'])
@@ -355,7 +358,8 @@ describe('CopyDayDialog: empleados que no se copian', () => {
     const dialogo = abrirDialogo('Fri')
 
     copiarA(dialogo, LUNES_SIGUIENTE)
-    await waitFor(() => expect(peticiones).toHaveLength(1))
+    // El POST de la copia y el PATCH que quita el comentario.
+    await waitFor(() => expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH']))
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
 
     await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(3))
