@@ -267,6 +267,7 @@ describe('ScheduleDndProvider', () => {
       await waitFor(() =>
         expect(peticiones).toEqual([
           { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: VIERNES } },
+          { metodo: 'PATCH', ruta: '/v2/job-management/schedules/5', cuerpo: { scheduleComment: null } },
         ]),
       )
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
@@ -324,6 +325,7 @@ describe('ScheduleDndProvider', () => {
       await waitFor(() =>
         expect(peticiones).toEqual([
           { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: VIERNES } },
+          { metodo: 'PATCH', ruta: '/v2/job-management/schedules/5', cuerpo: { scheduleComment: null } },
         ]),
       )
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
@@ -348,7 +350,8 @@ describe('ScheduleDndProvider', () => {
 
       await arrastrar('schedule-1', `day-${VIERNES}`, { altKey: true })
 
-      await waitFor(() => expect(peticiones).toHaveLength(1))
+      // El POST de la copia y el PATCH que le quita el comentario.
+      await waitFor(() => expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH']))
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
       expect(iniciales(tarjetasDelDia('Fri')[0])).toEqual(['AL', 'LM'])
     })
@@ -363,7 +366,7 @@ describe('ScheduleDndProvider', () => {
 
       await arrastrar('schedule-1', `day-${VIERNES}`, { altKey: true })
 
-      await waitFor(() => expect(peticiones).toHaveLength(1))
+      await waitFor(() => expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH']))
       await waitFor(() => expect(tarjetasDelDia('Fri')).toHaveLength(1))
       expect(iniciales(tarjetasDelDia('Fri')[0])).toEqual([])
     })
@@ -381,7 +384,7 @@ describe('ScheduleDndProvider', () => {
 
       await arrastrar('schedule-1', `day-${SABADO}`, { altKey: true })
 
-      await waitFor(() => expect(peticiones).toHaveLength(1))
+      await waitFor(() => expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH']))
       await waitFor(() => expect(tarjetasDelDia('Sat')).toHaveLength(1))
       expect(iniciales(tarjetasDelDia('Sat')[0])).toEqual(['AL', 'LM'])
     })
@@ -394,6 +397,7 @@ describe('ScheduleDndProvider', () => {
       await waitFor(() =>
         expect(peticiones).toEqual([
           { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: LUNES } },
+          { metodo: 'PATCH', ruta: '/v2/job-management/schedules/5', cuerpo: { scheduleComment: null } },
         ]),
       )
       await waitFor(() => expect(tarjetasDelDia('Mon')).toHaveLength(3))

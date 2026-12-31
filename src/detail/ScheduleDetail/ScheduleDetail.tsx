@@ -11,6 +11,11 @@ import styles from './ScheduleDetail.module.css'
 
 const formatDate = (date: IsoDate) => format(parseIsoDate(date), 'EEE, MMM d')
 
+const saveFocusedField = (panel: HTMLElement | null) => {
+  const focused = document.activeElement
+  if (focused instanceof HTMLElement && panel?.contains(focused)) focused.blur()
+}
+
 export function ScheduleDetail({
   scheduleId,
   schedules,
@@ -40,7 +45,9 @@ export function ScheduleDetail({
 
   useEffect(() => {
     const closeOutside = (event: MouseEvent) => {
-      if (!panelRef.current?.contains(event.target as Node)) onClose()
+      if (panelRef.current?.contains(event.target as Node)) return
+      saveFocusedField(panelRef.current)
+      onClose()
     }
     document.addEventListener('click', closeOutside, true)
     return () => document.removeEventListener('click', closeOutside, true)
@@ -181,7 +188,14 @@ export function ScheduleDetail({
           <Trash2 />
           Remove
         </button>
-        <button type="button" className={styles.button} onClick={onClose}>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => {
+            saveFocusedField(panelRef.current)
+            onClose()
+          }}
+        >
           <X />
           Close
         </button>

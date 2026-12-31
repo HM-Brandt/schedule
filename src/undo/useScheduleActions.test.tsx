@@ -246,6 +246,7 @@ describe('useScheduleActions: cada acción apila su inversa al confirmar el serv
 
     expect(peticiones).toEqual([
       { metodo: 'POST', ruta: '/v2/job-management/schedules/copy', cuerpo: { jobSchedulesIds: [1], date: LUNES } },
+      { metodo: 'PATCH', ruta: '/v2/job-management/schedules/5', cuerpo: { scheduleComment: null } },
     ])
     expect(arnes.current.deshacer.stack).toEqual([{ label: 'Job copied', ops: [{ kind: 'delete', id: 5 }] }])
     expect(arnes.current.deshacer.toast).toEqual({ message: 'Job copied', kind: 'action' })
@@ -264,8 +265,10 @@ describe('useScheduleActions: cada acción apila su inversa al confirmar el serv
 
     await ejecutar(() => arnes.current.acciones.copy(originales, '2026-11-06'))
 
-    expect(peticiones).toHaveLength(1)
+    // El POST de la copia y el PATCH de la única copia con comentario.
+    expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH'])
     expect(peticiones[0]).toMatchObject({ metodo: 'POST', cuerpo: { jobSchedulesIds: [1, 2, 3], date: '2026-11-06' } })
+    expect(peticiones[1].cuerpo).toEqual({ scheduleComment: null })
     expect(arnes.current.deshacer.stack).toHaveLength(1)
     expect(arnes.current.deshacer.stack[0].label).toBe('3 jobs copied to Fri, Nov 6')
     expect(arnes.current.deshacer.stack[0].ops).toHaveLength(3)
@@ -556,19 +559,19 @@ describe('comentario (tareas 12.2 y 12.3)', () => {
     await waitFor(() => expect(programacion(arnes, 5)?.scheduleComment).toBe('Llevar escalera'))
   })
 
-  it('copiar conserva la hora y el comentario de la original (el servidor solo recalcula la hora si ya está programado)', async () => {
+  it('copiar conserva la hora de la original pero no su comentario, que la original mantiene (el servidor solo recalcula la hora si ya está programado)', async () => {
     const arnes = await montar()
 
-    // El martes no tiene "J-1024": la copia conserva las 07:00, los empleados y el comentario.
+    // El martes no tiene "J-1024": la copia conserva las 07:00 y los empleados, sin el comentario.
     await ejecutar(() => arnes.current.acciones.copy([programacion(arnes, 1)], MARTES))
 
-    expect(peticiones).toHaveLength(1)
+    expect(peticiones.map((peticion) => peticion.metodo)).toEqual(['POST', 'PATCH'])
     await waitFor(() => expect(programacion(arnes, 5)).toBeDefined())
     expect(programacion(arnes, 5)).toMatchObject({
       date: MARTES,
       startTime: '07:00',
       employeesIds: [3, 5],
-      scheduleComment: 'Llevar escalera',
+      scheduleComment: null,
     })
     expect(programacion(arnes, 1).scheduleComment).toBe('Llevar escalera')
   })

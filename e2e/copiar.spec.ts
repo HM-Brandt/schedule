@@ -57,20 +57,19 @@ test.describe('escritorio, 1280 px', () => {
     await expect(copiaDelMartes).toContainText('Pintar oficina')
     await expect(copiaDelMartes).toContainText('07:00')
     await expect(empleadosDe(copiaDelMartes)).toHaveText(['Ana López', 'Luis Martínez'])
-    await expect(copiaDelMartes.locator('[aria-label^="Comment:"]')).toBeVisible()
+    await expect(copiaDelMartes.locator('[aria-label^="Comment:"]')).toHaveCount(0)
     await expect(martes).toHaveCount(2)
 
     // El original sigue en su día, con sus dos programaciones.
     await expect(lunes).toHaveCount(2)
     await expect(empleadosDe(lunes.filter({ hasText: '07:00' }))).toHaveText(['Ana López', 'Luis Martínez'])
 
-    // La copia conserva el comentario.
+    // La copia no lleva comentario y el original lo conserva.
+    await expect(lunes.filter({ hasText: '07:00' }).locator('[aria-label="Comment: Llevar escalera"]')).toBeVisible()
     await detalle.getByRole('button', { name: 'Close' }).click()
     await expect(detalle).toHaveCount(0)
     await copiaDelMartes.click()
-    await expect(page.getByRole('dialog', { name: 'J-1024 Pintar oficina' }).getByLabel('Comment')).toHaveValue(
-      'Llevar escalera',
-    )
+    await expect(page.getByRole('dialog', { name: 'J-1024 Pintar oficina' }).getByLabel('Comment')).toHaveValue('')
   })
 
   test('copiar el lunes a la semana siguiente muestra las copias con sus horas y empleados, y "Undo" las quita', async ({
@@ -100,6 +99,7 @@ test.describe('escritorio, 1280 px', () => {
     await expect(lunes.nth(1)).toContainText('J-1024')
     await expect(lunes.nth(1)).toContainText('08:00')
     await expect(empleadosDe(lunes.nth(1))).toHaveText(['Ana López'])
+    await expect(page.locator('article [aria-label^="Comment:"]')).toHaveCount(0)
 
     // "Undo" borra las copias y el día original sigue igual.
     await aviso(page, '2 jobs copied to Mon, Nov 9').getByRole('button', { name: 'Undo' }).click()
@@ -110,5 +110,6 @@ test.describe('escritorio, 1280 px', () => {
     await expect(lunes).toHaveCount(2)
     await expect(empleadosDe(lunes.filter({ hasText: '07:00' }))).toHaveText(['Ana López', 'Luis Martínez'])
     await expect(empleadosDe(lunes.filter({ hasText: '08:00' }))).toHaveText(['Ana López'])
+    await expect(lunes.filter({ hasText: '07:00' }).locator('[aria-label="Comment: Llevar escalera"]')).toBeVisible()
   })
 })

@@ -237,6 +237,36 @@ describe('App en tablet vertical (800 px)', () => {
   })
 })
 
+describe('App: encabezado fijo en tablet', () => {
+  /** Contenedor directo del encabezado de la aplicación. */
+  const contenedorDelEncabezado = () =>
+    screen.getByRole('heading', { level: 1, name: 'Weekly schedule' }).closest('header')?.parentElement as HTMLElement
+
+  it.each([640, 800, 1100, 1279])(
+    'a %i px el encabezado de la aplicación y el de la semana están en el mismo contenedor, aparte del tablero',
+    async (ancho) => {
+      await renderAppCon(ancho, 4)
+
+      const contenedor = contenedorDelEncabezado()
+      expect(contenedor).toHaveClass(/sticky/)
+      expect(contenedor).toContainElement(screen.getByRole('heading', { level: 2, name: /\d{4}$/ }))
+      expect(contenedor).toContainElement(screen.getByRole('button', { name: 'Employees' }))
+      expect(contenedor).toContainElement(screen.getByRole('button', { name: 'Jobs' }))
+      expect(contenedor).not.toContainElement(tarjetas()[0])
+    },
+  )
+
+  it.each([
+    [639, 1],
+    [1280, 4],
+  ])('a %i px no hay contenedor fijo', async (ancho, visibles) => {
+    await renderAppCon(ancho, visibles)
+
+    expect(contenedorDelEncabezado()).not.toHaveClass(/sticky/)
+    expect(contenedorDelEncabezado().tagName).toBe('MAIN')
+  })
+})
+
 describe('App en teléfono (390 px)', () => {
   it('escenario "Teléfono": se ve un solo día, el de hoy (martes 3), y la tira con los siete días', async () => {
     await renderAppCon(390, 1)
